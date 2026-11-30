@@ -89,12 +89,12 @@ $ConfigMaps = @(
     'transfer-api-cm'
     'treatments-api-cm'
     'workorder-api-cm'
+    'plc-automation-api-cm'
 
     # Background services: these do work on their own without a user clicking.
     # Remove the # only if you want them writing to the new database too.
-    # 'edi-service-cm'
-    # 'schedulers-service-cm'
-    # 'plc-automation-api-cm'
+    'edi-service-cm'
+    'schedulers-service-cm'
 )
 
 # $false = preview only, nothing is changed.   $true = make the change.
