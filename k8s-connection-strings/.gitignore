@@ -1,0 +1,3 @@
+# Kubeconfig files hold the cluster access token - never commit them.
+*.yaml
+*.yml
