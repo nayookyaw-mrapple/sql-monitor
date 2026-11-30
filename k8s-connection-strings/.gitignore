@@ -1,3 +1,6 @@
 # Kubeconfig files hold the cluster access token - never commit them.
 *.yaml
 *.yml
+
+# Audit logs written by the script on every run.
+logs/

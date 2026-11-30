@@ -6,11 +6,10 @@
 
     HOW TO USE
       1. Edit the SETTINGS block just below.
-      2. Run the file with no arguments:      .\Update-K8sConnectionStrings.ps1
-         With $Apply = $false it only shows what it would change (preview).
-      3. When the preview looks right, set $Apply = $true and run it again.
+      2. Preview (changes nothing):           .\Update-K8sConnectionStrings.ps1
+      3. When the preview looks right, apply:  .\Update-K8sConnectionStrings.ps1 -Apply
 
-    WHAT IT DOES WHEN $Apply = $true
+    WHAT IT DOES WITH -Apply
       1. Saves a backup of all ConfigMaps in the namespace.
       2. In each ConfigMap listed in $ConfigMaps, replaces every value that is a
          SQL connection string with $NewConnectionString. Other keys are not touched.
@@ -20,7 +19,8 @@
          read a ConfigMap when they start, and waits for them to come back.
 
     AUDIT LOG (written on every run, preview included)
-      Two files are written to $LogFolder. Neither ever contains a password.
+      Two files are written to the "logs" folder next to this script ($LogFolder).
+      Neither ever contains a password.
         <namespace>-<date>-<time>.log   What this one run did, line by line with times.
         audit.csv                       One row per ConfigMap key and per deployment,
                                         added to on every run. Open it in Excel to see
@@ -49,6 +49,11 @@
       - To switch back: put the old connection string in $NewConnectionString and
         run again, or run:  kubectl apply -f <backup file>  and restart the deployments.
 #>
+
+param(
+    # Without -Apply the script only previews. With -Apply it makes the change.
+    [switch] $Apply
+)
 
 # =============================================================================
 # SETTINGS - edit these, then run the file
@@ -97,14 +102,12 @@ $ConfigMaps = @(
     'schedulers-service-cm'
 )
 
-# $false = preview only, nothing is changed.   $true = make the change.
-$Apply = $false
-
 # $true = restart the affected deployments after updating (needed for the change to take effect).
 $RestartDeployments = $true
 
-# Where the audit log files are written. They never contain a password.
-$LogFolder = Join-Path $HOME 'k8s-connection-string-logs'
+# Where the audit log files are written: a "logs" folder next to this script.
+# They never contain a password. The folder is ignored by git.
+$LogFolder = Join-Path $PSScriptRoot 'logs'
 
 # Where the ConfigMap backups are written. These DO contain the password.
 $BackupFolder = Join-Path $HOME 'k8s-configmap-backups'
@@ -269,7 +272,7 @@ function Invoke-Update {
 
     if (-not $Apply) {
         Write-Log ''
-        Write-Log 'PREVIEW only. Nothing was changed. Set $Apply = $true at the top of the script and run again to make the change.'
+        Write-Log 'PREVIEW only. Nothing was changed. Run again with -Apply to make the change:  .\Update-K8sConnectionStrings.ps1 -Apply'
         return $true
     }
     if ($toChange.Count -eq 0) {
