@@ -5,9 +5,16 @@
     replacing the connection string in their ConfigMaps.
 
     HOW TO USE
-      1. Edit the SETTINGS block just below.
-      2. Preview (changes nothing):           .\Update-K8sConnectionStrings.ps1
-      3. When the preview looks right, apply:  .\Update-K8sConnectionStrings.ps1 -Apply
+      1. Edit the SETTINGS block just below (connection string, ConfigMap lists).
+      2. Preview (changes nothing):
+           UAT          .\Update-K8sConnectionStrings.ps1
+           Production   .\Update-K8sConnectionStrings.ps1 -Environment prd
+      3. When the preview looks right, apply:
+           UAT          .\Update-K8sConnectionStrings.ps1 -Apply
+           Production   .\Update-K8sConnectionStrings.ps1 -Environment prd -Apply
+         Without -Environment the script always works on UAT, so production
+         can only be touched by asking for it by name. A production apply also
+         asks you to type the namespace name before it changes anything.
 
     WHAT IT DOES WITH -Apply
       1. Saves a backup of all ConfigMaps in the namespace.
@@ -51,6 +58,10 @@
 #>
 
 param(
+    # Which cluster to work on. Defaults to UAT; production must be named.
+    [ValidateSet('uat', 'prd')]
+    [string] $Environment = 'uat',
+
     # Without -Apply the script only previews. With -Apply it makes the change.
     [switch] $Apply
 )
@@ -59,48 +70,82 @@ param(
 # SETTINGS - edit these, then run the file
 # =============================================================================
 
-# Kubeconfig file for the cluster (the file downloaded from Rancher).
-# It is looked for in the same folder as this script, so only the file name is needed.
-# For another cluster, save its kubeconfig next to this script and change the name here.
-$KubeConfig = Join-Path $PSScriptRoot 'kubeconfig-uat.yaml'
-
-# Namespace to update.
-$Namespace = 'maui-uat'
-
-# The connection string every listed ConfigMap should use.
+# The connection string every listed ConfigMap should use (the same for UAT and production).
 # Keep it in single quotes so characters like < $ and + are taken literally.
 $NewConnectionString = 'Server=MRA-SQL-MRAPPLE;Database=MrApple;User Id=maui;Password=PUT-PASSWORD-HERE;TrustServerCertificate=true'
 
-# ConfigMaps to update. Put a # in front of a line to leave that one alone.
-$ConfigMaps = @(
-    'bin-consignment-api-cm'
-    'bins-api-cm'
-    'carton-api-cm'
-    'caspa-api-cm'
-    'cmr-api-cm'
-    'edi-api-cm'
-    'electronic-binconsignment-api-cm'
-    'hq-api-cm'
-    'lab-api-cm'
-    'localmarket-api-cm'
-    'masterfile-api-cm'
-    'pallet-api-cm'
-    'quality-api-cm'
-    'run-api-cm'
-    'salesdemand-api-cm'
-    'security-api-cm'
-    'signalr-cm'
-    'sitemasterfile-api-cm'
-    'transfer-api-cm'
-    'treatments-api-cm'
-    'workorder-api-cm'
-    'plc-automation-api-cm'
+# One block per cluster. Each has:
+#   KubeConfig  the kubeconfig file from Rancher, saved in the same folder as this script
+#   Namespace   the namespace to update
+#   ConfigMaps  the ConfigMaps to update. Put a # in front of a line to leave that one alone.
+$Environments = @{
 
-    # Background services: these do work on their own without a user clicking.
-    # Remove the # only if you want them writing to the new database too.
-    'edi-service-cm'
-    'schedulers-service-cm'
-)
+    uat = @{
+        KubeConfig = 'kubeconfig-uat.yaml'
+        Namespace  = 'maui-uat'
+        ConfigMaps = @(
+            'bin-consignment-api-cm'
+            'bins-api-cm'
+            'carton-api-cm'
+            'caspa-api-cm'
+            'cmr-api-cm'
+            'edi-api-cm'
+            'electronic-binconsignment-api-cm'
+            'hq-api-cm'
+            'lab-api-cm'
+            'localmarket-api-cm'
+            'masterfile-api-cm'
+            'pallet-api-cm'
+            'quality-api-cm'
+            'run-api-cm'
+            'salesdemand-api-cm'
+            'security-api-cm'
+            'signalr-cm'
+            'sitemasterfile-api-cm'
+            'transfer-api-cm'
+            'treatments-api-cm'
+            'workorder-api-cm'
+            'plc-automation-api-cm'
+
+            # Background services: these do work on their own without a user clicking.
+            # Remove the # only if you want them writing to the new database too.
+            'edi-service-cm'
+            'schedulers-service-cm'
+        )
+    }
+
+    prd = @{
+        KubeConfig = 'kubeconfig-prd.yaml'
+        Namespace  = 'maui-prod'
+        ConfigMaps = @(
+            'bin-consignment-api-cm'
+            'bins-api-cm'
+            'carton-api-cm'
+            'caspa-api-cm'
+            'cmr-api-cm'
+            'edi-api-cm'
+            'electronic-binconsignment-api-cm'
+            'hq-api-cm'
+            'lab-api-cm'
+            'localmarket-api-cm'
+            'masterfile-api-cm'
+            'pallet-api-cm'
+            'plc-automation-api-cm'
+            'quality-api-cm'
+            'run-api-cm'
+            'salesdemand-api-cm'
+            'security-api-cm'
+            'sitemasterfile-api-cm'
+            'transfer-api-cm'
+            'treatments-api-cm'
+            'workorder-api-cm'
+
+            # Background services: these do work on their own without a user clicking.
+            'edi-service-cm'
+            'schedulers-service-cm'
+        )
+    }
+}
 
 # $true = restart the affected deployments after updating (needed for the change to take effect).
 $RestartDeployments = $true
@@ -117,6 +162,11 @@ $BackupFolder = Join-Path $HOME 'k8s-configmap-backups'
 # =============================================================================
 
 $ErrorActionPreference = 'Stop'
+
+# Pick the settings for the environment that was asked for.
+$KubeConfig = Join-Path $PSScriptRoot $Environments[$Environment].KubeConfig
+$Namespace  = $Environments[$Environment].Namespace
+$ConfigMaps = @($Environments[$Environment].ConfigMaps)
 
 # ---------------------------------------------------------------------------
 # Audit log set-up
@@ -216,7 +266,7 @@ $newDatabase = [regex]::Match($NewConnectionString, $databasePattern).Groups[2].
 # ---------------------------------------------------------------------------
 function Invoke-Update {
     # ---- checks on the settings ------------------------------------------
-    if (-not (Test-Path $KubeConfig)) { throw "Kubeconfig file not found: $KubeConfig  (edit `$KubeConfig at the top of this script)" }
+    if (-not (Test-Path $KubeConfig)) { throw "Kubeconfig file not found: $KubeConfig  (save it next to this script, or fix the name in `$Environments)" }
     if (-not (Get-Command kubectl -ErrorAction SilentlyContinue)) { throw 'kubectl is not installed or not on the PATH.' }
     if ($ConfigMaps.Count -eq 0) { throw 'The $ConfigMaps list is empty.' }
     if (-not (Test-ConnectionString $NewConnectionString)) {
@@ -272,13 +322,27 @@ function Invoke-Update {
 
     if (-not $Apply) {
         Write-Log ''
-        Write-Log 'PREVIEW only. Nothing was changed. Run again with -Apply to make the change:  .\Update-K8sConnectionStrings.ps1 -Apply'
+        Write-Log 'PREVIEW only. Nothing was changed. Run again with -Apply to make the change.'
         return $true
     }
     if ($toChange.Count -eq 0) {
         Write-Log ''
         Write-Log 'Nothing to change.'
         return $true
+    }
+
+    # ---- production: ask for an explicit confirmation ---------------------
+    if ($Environment -eq 'prd') {
+        Write-Host ''
+        Write-Host "You are about to change $($toChange.Count) connection string(s) in PRODUCTION ($Namespace) and restart the services that use them." -ForegroundColor Yellow
+        $answer = Read-Host "Type the namespace name ($Namespace) to continue, or anything else to cancel"
+        if ($answer -cne $Namespace) {
+            Write-Log ''
+            Write-Log 'Cancelled at the confirmation prompt. Nothing was changed.' 'Yellow'
+            Add-Audit -Type Run -Target $Namespace -Status 'Cancelled' -Detail 'confirmation not given'
+            return $true
+        }
+        Write-Log "Production change confirmed by $runUser."
     }
 
     # ---- 2. back up every ConfigMap in the namespace ---------------------
@@ -378,7 +442,7 @@ function Invoke-Update {
 # ---------------------------------------------------------------------------
 Write-Log "Run id    : $runId"
 Write-Log "Run by    : $runUser on $computer"
-Write-Log "Namespace : $Namespace"
+Write-Log "Target    : $($Environment.ToUpper())  (namespace $Namespace)"
 Write-Log "New value : Server=$newServer; Database=$newDatabase   (password not logged)"
 Write-Log "Mode      : $(if ($Apply) { 'APPLY (changes will be made)' } else { 'PREVIEW (nothing will be changed)' })"
 Write-Log "Listed    : $($ConfigMaps.Count) ConfigMap(s)"
