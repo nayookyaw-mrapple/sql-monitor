@@ -5,7 +5,48 @@
      Part 1  Creates a linked server called MRA-SQL-MRAPPLE on this node,
              so four-part names like [MRA-SQL-MRAPPLE].[db].dbo.table work.
      Part 2  Updates the ServerName column in the three environment
-             tables in MrApple from the old name to the new one.
+             tables in MrApple to the PRIMARY NODE'S OWN NAME (for example
+             MRA-SQL-PRD-01), NOT to the listener name MRA-SQL-MRAPPLE.
+
+   Why the tables must NOT hold the listener name (found 2026-12-04)
+     The first version of this script wrote MRA-SQL-MRAPPLE into the
+     tables. That looked right, because MRA-SQL-MRAPPLE is the name the
+     applications connect to, but it broke the stored procedures:
+       - About 179 procedures (ma_User_Search, pp_Check_Run,
+         ma_Get_Local_Pallet_From_Site, ...) read ServerName and DBName
+         from these tables and build queries like
+             [ServerName].[DBName].dbo.ma_Bin_ConsignmentT
+       - Just before that they set the site with sp_set_session_context.
+         Row-level security uses that Season / SiteID to decide which
+         rows the session may see.
+       - SQL Server only runs such a query inside the current session when
+         ServerName is the machine's own name (@@SERVERNAME). The listener
+         name is not the machine's own name, so SQL Server opens a SECOND
+         connection through the linked server. That connection has no
+         Season / SiteID, so row-level security returns zero rows.
+       - No error is raised. Screens are simply empty. First seen as
+         "No Rows To Show" in Bin Bucket in UAT.
+     Measured on MRA-SQL-PRD-01, Whakatu, season 2026, as login maui:
+         via [MRA-SQL-MRAPPLE].[REPL MrApple]   0 bin consignments
+         via [MRA-SQL-PRD-01].[REPL MrApple]    5,052 bin consignments
+     The data in place was corrected with
+     ../update-environment-server-name-to-MRA-SQL-PRD-01.sql.
+
+   Known limits of using the node name
+     - It is only right while that node is the primary. After a failover
+       to the other node, run this script again on the new primary (Part 2
+       then rewrites the tables to that node's name). Until that is done
+       the procedures fail on the new primary. A job that does this
+       automatically after a failover is still to be agreed with the DBA.
+     - Anything that reads ServerName from these tables to open its own
+       connection gets the node name, not the listener.
+     - The long-term fix is to stop using the server name in the
+       procedures ([DBName].dbo.Table only), so the column stops mattering.
+     - The application connection strings are a different matter: they
+       must stay on the listener MRA-SQL-MRAPPLE.
+     - Never put a node name in @ListenerName. Part 1 would then treat the
+       server's own entry in sys.servers as a linked server to recreate
+       and call sp_dropserver on it.
 
    Application login (why the password is needed)
      The linked server has a provider string (for the certificate check).
@@ -49,13 +90,36 @@
    How to undo
      - Linked server (per node):
          EXEC master.dbo.sp_dropserver @server = N'MRA-SQL-MRAPPLE', @droplogins = 'droplogins';
-     - Table data: run Part 2 again with @OldName and @NewName swapped.
+     - Table data: update the three tables back to the old name by hand
+       (see ../update-environment-server-name-to-MRA-SQL-PRD-01.sql for
+       the pattern).
    ===================================================================== */
 
 SET NOCOUNT ON;
 
-DECLARE @OldName sysname = N'HQ-SQL-SITES-01';
-DECLARE @NewName sysname = N'MRA-SQL-MRAPPLE';
+-- Server name the tables held on the old server.
+DECLARE @OldName      sysname = N'HQ-SQL-SITES-01';
+
+-- Availability group listener. Used ONLY as the linked server name in Part 1.
+-- It is NOT written into the tables: see "Why the tables must NOT hold the
+-- listener name" in the header.
+DECLARE @ListenerName sysname = N'MRA-SQL-MRAPPLE';
+
+-- This node's own name. Part 2 runs only on the primary, so this is the
+-- primary's name, and it is the value written into the tables.
+DECLARE @NodeName     sysname = @@SERVERNAME;
+
+-- Both nodes of the availability group. Needed so a run after a failover
+-- can change rows that still hold the other node's name.
+DECLARE @Node1        sysname = N'MRA-SQL-PRD-01';
+DECLARE @Node2        sysname = N'MRA-SQL-PRD-02';
+
+IF @ListenerName = @NodeName
+BEGIN
+    PRINT '@ListenerName must be the listener, not this node''s own name (' + @NodeName + ').';
+    PRINT 'Stopping. Nothing has been changed.';
+    RETURN;
+END;
 
 -- Application login that must be able to use the linked server.
 DECLARE @AppLogin    sysname       = N'maui';
@@ -105,33 +169,33 @@ DECLARE @ProvStr nvarchar(400) =
 -- A linked server made by an earlier version of this script has a different
 -- provider string. It cannot be edited in place, so remove it and let the
 -- block below create it again. Its login mappings are removed with it.
-IF EXISTS (SELECT 1 FROM sys.servers WHERE name = @NewName AND ISNULL(provider_string, N'') <> @ProvStr)
+IF EXISTS (SELECT 1 FROM sys.servers WHERE name = @ListenerName AND ISNULL(provider_string, N'') <> @ProvStr)
 BEGIN
-    EXEC master.dbo.sp_dropserver @server = @NewName, @droplogins = 'droplogins';
+    EXEC master.dbo.sp_dropserver @server = @ListenerName, @droplogins = 'droplogins';
     PRINT 'Part 1: existing linked server had an older provider string; removed so it can be recreated.';
 END;
 
-IF NOT EXISTS (SELECT 1 FROM sys.servers WHERE name = @NewName)
+IF NOT EXISTS (SELECT 1 FROM sys.servers WHERE name = @ListenerName)
 BEGIN
     -- Register the listener name so SQL Server can resolve it in queries.
     -- If MSOLEDBSQL is not installed on this node, change it to SQLNCLI.
     EXEC master.dbo.sp_addlinkedserver
-         @server     = @NewName,
+         @server     = @ListenerName,
          @srvproduct = N'',
          @provider   = N'MSOLEDBSQL',
-         @datasrc    = @NewName,
+         @datasrc    = @ListenerName,
          @provstr    = @ProvStr;
 
     -- Connect through the link as the same login that runs the query.
     -- No password is stored.
     EXEC master.dbo.sp_addlinkedsrvlogin
-         @rmtsrvname = @NewName,
+         @rmtsrvname = @ListenerName,
          @useself    = N'True';
 
     -- Allow reads/writes and stored procedure calls through the link.
-    EXEC master.dbo.sp_serveroption @NewName, N'data access', N'true';
-    EXEC master.dbo.sp_serveroption @NewName, N'rpc',         N'true';
-    EXEC master.dbo.sp_serveroption @NewName, N'rpc out',     N'true';
+    EXEC master.dbo.sp_serveroption @ListenerName, N'data access', N'true';
+    EXEC master.dbo.sp_serveroption @ListenerName, N'rpc',         N'true';
+    EXEC master.dbo.sp_serveroption @ListenerName, N'rpc out',     N'true';
 
     PRINT 'Part 1: linked server created.';
 END
@@ -157,15 +221,15 @@ IF EXISTS (SELECT 1
            FROM   sys.linked_logins     ll
            JOIN   sys.servers           sv ON sv.server_id    = ll.server_id
            JOIN   sys.server_principals sp ON sp.principal_id = ll.local_principal_id
-           WHERE  sv.name = @NewName AND sp.name = @AppLogin)
+           WHERE  sv.name = @ListenerName AND sp.name = @AppLogin)
 BEGIN
-    EXEC master.dbo.sp_droplinkedsrvlogin @rmtsrvname = @NewName, @locallogin = @AppLogin;
+    EXEC master.dbo.sp_droplinkedsrvlogin @rmtsrvname = @ListenerName, @locallogin = @AppLogin;
     PRINT 'Part 1: earlier login mapping for ' + @AppLogin + ' removed.';
 END;
 
 BEGIN TRY
     EXEC master.dbo.sp_addlinkedsrvlogin
-         @rmtsrvname  = @NewName,
+         @rmtsrvname  = @ListenerName,
          @useself     = N'False',
          @locallogin  = @AppLogin,
          @rmtuser     = @AppLogin,
@@ -186,7 +250,7 @@ END CATCH;
 -- because Windows cannot pass your sign-in on to a second server. That does
 -- not affect the application login, which is tested next and is what matters.
 BEGIN TRY
-    EXEC master.dbo.sp_testlinkedserver @NewName;
+    EXEC master.dbo.sp_testlinkedserver @ListenerName;
     PRINT 'Part 1: linked server connection test as ' + SUSER_SNAME() + ' passed.';
 END TRY
 BEGIN CATCH
@@ -199,7 +263,7 @@ END CATCH;
 DECLARE @appTest nvarchar(max) =
       N'EXECUTE AS LOGIN = ' + QUOTENAME(@AppLogin, '''') + N'; '
     + N'BEGIN TRY '
-    + N'  DECLARE @n int; SELECT @n = COUNT(*) FROM ' + QUOTENAME(@NewName) + N'.master.sys.databases; '
+    + N'  DECLARE @n int; SELECT @n = COUNT(*) FROM ' + QUOTENAME(@ListenerName) + N'.master.sys.databases; '
     + N'  REVERT; '
     + N'END TRY '
     + N'BEGIN CATCH '
@@ -212,7 +276,7 @@ BEGIN TRY
 END TRY
 BEGIN CATCH
     PRINT 'Part 1: linked server does NOT work for login ' + @AppLogin + ': ' + ERROR_MESSAGE();
-    PRINT 'Check that @AppPassword is correct and that the login exists on ' + @NewName + '.';
+    PRINT 'Check that @AppPassword is correct and that the login exists on ' + @ListenerName + '.';
     PRINT 'Stopping. No data has been changed.';
     RETURN;
 END CATCH;
@@ -226,6 +290,9 @@ BEGIN
     RETURN;
 END;
 
+-- Rows are changed to this node's own name (@NodeName) when they currently hold
+-- the old server name, the listener name, or the other node's name (after a
+-- failover). Rows that point at an archive server are left alone.
 -- Dynamic SQL so the script still compiles on a node where MrApple is not readable.
 DECLARE @sql nvarchar(max) = N'
 SET XACT_ABORT ON;
@@ -235,21 +302,24 @@ BEGIN TRANSACTION;
 
     -- Which server each site database lives on (expected: 11 rows)
     UPDATE MrApple.dbo.sw_Environment_Site_DBT
-    SET    ServerName = @NewName
-    WHERE  ServerName = @OldName;
+    SET    ServerName = @NodeName
+    WHERE  ServerName IN (@OldName, @ListenerName, @Node1, @Node2)
+      AND  ServerName <> @NodeName;
     SET @site = @@ROWCOUNT;
 
     -- Which server each site is read from (expected: 11 rows)
     UPDATE MrApple.dbo.sw_Environment_Read_DBT
-    SET    ServerName = @NewName
-    WHERE  ServerName = @OldName;
+    SET    ServerName = @NodeName
+    WHERE  ServerName IN (@OldName, @ListenerName, @Node1, @Node2)
+      AND  ServerName <> @NodeName;
     SET @read = @@ROWCOUNT;
 
     -- Which server each season lives on, 2023 onwards (expected: 60 rows).
     -- Older seasons point at HQ-SQL-ARCHIVE and are left alone.
     UPDATE MrApple.dbo.sw_Environment_Season_DBT
-    SET    ServerName = @NewName
-    WHERE  ServerName = @OldName;
+    SET    ServerName = @NodeName
+    WHERE  ServerName IN (@OldName, @ListenerName, @Node1, @Node2)
+      AND  ServerName <> @NodeName;
     SET @season = @@ROWCOUNT;
 
     PRINT ''Part 2: rows updated - Site: ''   + CONVERT(varchar, @site)
@@ -271,8 +341,9 @@ BEGIN TRANSACTION;
     END;';
 
 EXEC sp_executesql @sql,
-     N'@OldName sysname, @NewName sysname',
-     @OldName = @OldName, @NewName = @NewName;
+     N'@OldName sysname, @ListenerName sysname, @Node1 sysname, @Node2 sysname, @NodeName sysname',
+     @OldName = @OldName, @ListenerName = @ListenerName,
+     @Node1 = @Node1, @Node2 = @Node2, @NodeName = @NodeName;
 
 /* ---------------------------------------------------------------------
    Final check: what the tables contain now

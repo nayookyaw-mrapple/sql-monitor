@@ -22,10 +22,11 @@
        back and nothing is changed.
 
    Important
-     - Do NOT do this by swapping the names in
-       migrate-server-name-to-MRA-SQL-MRAPPLE.sql and re-running it: Part 1
-       of that script would treat MRA-SQL-PRD-01 as a linked server to
-       recreate and call sp_dropserver on the server's own entry.
+     - The full background is in the header of
+       references/migrate-server-name-to-MRA-SQL-MRAPPLE.sql. That script
+       has since been changed to write the node name as well. Never put a
+       node name in its @ListenerName: Part 1 would treat the server's own
+       entry as a linked server to recreate and call sp_dropserver on it.
      - This value is only right while MRA-SQL-PRD-01 is the primary. After
        a failover to MRA-SQL-PRD-02 the tables must be updated to that
        name.
@@ -36,7 +37,7 @@
 
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
-DECLARE @OldName sysname = N'MRA-SQL-MRAPPLE';
+DECLARE @OldName sysname = N'HQ-SQL-SITES-01';
 DECLARE @NewName sysname = N'MRA-SQL-PRD-01';
 DECLARE @site int, @read int, @season int;
 
