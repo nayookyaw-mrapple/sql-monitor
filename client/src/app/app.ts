@@ -60,6 +60,9 @@ import { MODULE_NAMES, ModuleSummary } from './core/models';
               }
             </select>
           </label>
+          @if (ctx.target(); as t) {
+            <div class="db-server" title="SQL Server of the selected database">on <strong>{{ t.server }}</strong></div>
+          }
           <div class="db-label" [title]="dbName()">{{ ctx.switching() ? 'Opening database…' : login() }}</div>
 
           <div class="context">

@@ -264,6 +264,17 @@ select:focus {
   cursor: pointer;
 }
 
+.db-server {
+  margin-left: -6px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+
+  strong {
+    color: var(--text);
+  }
+}
+
 .db-label {
   display: flex;
   align-items: center;
@@ -1494,7 +1505,10 @@ a.btn {
   .app {
     max-width: 220px;
     font-weight: 600;
-    overflow-wrap: anywhere;
+    /* One line, as wide as the name needs: wrapping let the column shrink to a single letter. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   tr.row-bad {
     background: var(--err-bg);
