@@ -143,6 +143,24 @@ Sources live in `server/src/API/Services/ErrorSources.cs`. To add one, append an
 (the page shows the exact script) or set `MSDB_USER` / `MSDB_PASSWORD` in `server/.env` to a login that can.
 Access is re-checked every 5 minutes, so no restart is needed after the grant.
 
+## New-error alerts (top bar)
+
+The bell in the top bar counts what went wrong **after the browser tab was opened**, and opens a pop-up when
+something new arrives. It checks every 5 seconds (the next check waits for the previous one to answer; the one-day
+login failure read is cached for 4 seconds, longer ranges for a minute) and covers three things:
+
+- **Errors & failures:** every error source of the selected database, severity error only (same Site / Season as
+  the Errors page).
+- **Login failures:** every server in `DB_SERVERS`.
+- **SQL that failed:** sampled history rows of the selected server with a failed Result (failed job steps,
+  deadlock victims).
+
+The pop-up shows the count per kind and the newest 30 items; clicking one opens its page. "Do not pop up, only
+count" keeps the count without the pop-up (remembered in the browser). "Start again from now" resets the starting
+time. Switching database recounts for that database without popping up. Times are compared with the browser's
+clock, so the PC and the SQL Servers must be in the same time zone. Nothing is stored on the server: closing the
+tab forgets the count. Code: `client/src/app/shared/error-alerts.ts`.
+
 ## Login failures page
 
 Connections SQL Server refused, with the likely cause: wrong password, login missing, database offline or missing,

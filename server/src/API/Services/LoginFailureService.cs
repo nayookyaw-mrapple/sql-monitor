@@ -172,10 +172,16 @@ namespace API.Services
             _config = config;
         }
 
-        /// <summary>Failed logins of the last <paramref name="days"/> days on every configured server (cached 60 s).</summary>
+        /// <summary>
+        /// How long an answer is reused. The one-day view feeds the new-error alerts, which check every 5 seconds, so it is
+        /// kept only a few seconds; the longer views read more log and are kept a minute.
+        /// </summary>
+        private static int CacheMs(int days) => days <= 1 ? 4_000 : 60_000;
+
+        /// <summary>Failed logins of the last <paramref name="days"/> days on every configured server (cached, see CacheMs).</summary>
         public async Task<object> FailuresAsync(int days, bool force, CancellationToken signal)
         {
-            if (!force && _cache.TryGetValue(days, out var cached) && Js.NowMs() - cached.At < 60_000) return cached.Data;
+            if (!force && _cache.TryGetValue(days, out var cached) && Js.NowMs() - cached.At < CacheMs(days)) return cached.Data;
 
             var from = DateTime.Now.AddDays(-days);
             var perServer = await Task.WhenAll(_config.Servers.Select(s => ReadServerAsync(s, from, signal)));

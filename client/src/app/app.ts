@@ -3,10 +3,11 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from './core/api.service';
 import { ContextService } from './core/context.service';
 import { MODULE_NAMES, ModuleSummary } from './core/models';
+import { ErrorAlerts } from './shared/error-alerts';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ErrorAlerts],
   template: `
     <div class="shell" [class.nav-open]="navOpen()">
       <aside class="sidebar">
@@ -124,6 +125,7 @@ import { MODULE_NAMES, ModuleSummary } from './core/models';
               }
             }
           </div>
+          <app-error-alerts />
         </header>
 
         @if (ctx.loadError(); as e) {
