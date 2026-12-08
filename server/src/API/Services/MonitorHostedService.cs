@@ -5,7 +5,7 @@ namespace API.Services
     /// <summary>
     /// The background work that runs for as long as the server is up: searching for databases (at start and every
     /// 30 minutes), stopping the monitoring of databases nobody views, and the always-on activity history
-    /// (sampler + audit reader + retention) for the servers in HISTORY_SERVERS.
+    /// (sampler + audit reader + outcome recorder + retention) for the servers in HISTORY_SERVERS.
     /// </summary>
     public class MonitorHostedService : BackgroundService
     {
@@ -15,10 +15,11 @@ namespace API.Services
         private readonly HistoryStore _history;
         private readonly Sampler _sampler;
         private readonly AuditReader _audit;
+        private readonly OutcomeRecorder _outcomes;
         private readonly ILogger<MonitorHostedService> _logger;
 
         /// <summary>Creates the service.</summary>
-        public MonitorHostedService(MonitorConfig config, Discovery discovery, MonitorService monitor, HistoryStore history, Sampler sampler, AuditReader audit, ILogger<MonitorHostedService> logger)
+        public MonitorHostedService(MonitorConfig config, Discovery discovery, MonitorService monitor, HistoryStore history, Sampler sampler, AuditReader audit, OutcomeRecorder outcomes, ILogger<MonitorHostedService> logger)
         {
             _config = config;
             _discovery = discovery;
@@ -26,6 +27,7 @@ namespace API.Services
             _history = history;
             _sampler = sampler;
             _audit = audit;
+            _outcomes = outcomes;
             _logger = logger;
         }
 
@@ -89,6 +91,7 @@ namespace API.Services
             _logger.LogInformation("[history] saving to {Path} (kept {Days} days)", _history.HistoryDbPath(), _config.History.RetentionDays);
             work.AddRange(_sampler.Start(stop));
             work.AddRange(_audit.Start(stop));
+            work.AddRange(_outcomes.Start(stop));
             return work;
         }
 

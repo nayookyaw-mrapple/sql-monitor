@@ -34,6 +34,7 @@ export const SAMPLED_EXCEL: ExportColumn<SampledActivity>[] = [
   { header: 'Last seen', width: 23, value: (r) => r.lastSeen },
   { header: 'Times seen', width: 11, value: (r) => r.samples, numeric: true },
   { header: 'Action', width: 10, value: (r) => r.action },
+  { header: 'Result', width: 20, value: (r) => r.outcomeLabel },
   { header: 'App', width: 30, value: (r) => r.app },
   { header: 'Login', width: 28, value: (r) => r.loginName },
   { header: 'Host', width: 22, value: (r) => r.hostName },
@@ -51,6 +52,7 @@ export const SAMPLED_EXCEL: ExportColumn<SampledActivity>[] = [
   { header: 'Rows', width: 10, value: (r) => r.rowsAffected, numeric: true },
   { header: 'Session', width: 9, value: (r) => r.sessionId, numeric: true },
   { header: 'Captured', width: 16, value: (r) => (r.capture === 'last' ? 'After it finished' : 'While running') },
+  { header: 'Result detail', width: 90, value: (r) => r.outcomeDetail },
 ];
 
 export const AUDIT_EXCEL: ExportColumn<AuditEvent>[] = [
@@ -74,7 +76,7 @@ export const AUDIT_EXCEL: ExportColumn<AuditEvent>[] = [
 /** The PDF is a page-width summary: fewer, combined columns, and long SQL is cut. `width` here is a share of the page. */
 export const SAMPLED_PDF: ExportColumn<SampledActivity>[] = [
   { header: 'When', width: 9, value: (r) => r.firstSeen.slice(0, 19) },
-  { header: 'Action', width: 6, value: (r) => r.action },
+  { header: 'Action', width: 6, value: (r) => (r.outcome === 'unknown' ? r.action : `${r.action}\n${r.outcomeLabel}`) },
   { header: 'Who', width: 16, value: (r) => [who(r.loginName, r.hostName), r.jobName ? `Agent job: ${r.jobName}` : r.programName].filter(Boolean).join('\n') },
   { header: 'App', width: 10, value: (r) => r.app },
   { header: 'Procedure / statement', width: 32, value: (r) => `${r.procName ?? 'Direct SQL (no procedure)'}\n${clip(oneLine(r.statement), 260)}` },

@@ -24,9 +24,10 @@ import { MODULE_NAMES, ModuleSummary } from './core/models';
               <span class="menu-badge" title="Errors in the last 24 hours">{{ errors24h() }}</span>
             }
           </a>
+          <a routerLink="/login-failures" routerLinkActive="active"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /><path d="m10 14 4 3" /><path d="m14 14-4 3" /></svg><span class="menu-text">Login failures</span></a>
+          <a routerLink="/sql" routerLinkActive="active"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3" /><path d="M4 5.5v6.5c0 1.66 3.58 3 8 3s8-1.34 8-3V5.5" /><path d="M4 12v6.5c0 1.66 3.58 3 8 3s8-1.34 8-3V12" /></svg><span class="menu-text">SQL activity &amp; locks</span></a>
           <a routerLink="/jobs" routerLinkActive="active"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></svg><span class="menu-text">SQL Agent jobs</span></a>
           <a routerLink="/procedures" routerLinkActive="active"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4" /><path d="m16 8 4 4-4 4" /><path d="m13.5 5-3 14" /></svg><span class="menu-text">Procedure usage</span></a>
-          <a routerLink="/sql" routerLinkActive="active"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3" /><path d="M4 5.5v6.5c0 1.66 3.58 3 8 3s8-1.34 8-3V5.5" /><path d="M4 12v6.5c0 1.66 3.58 3 8 3s8-1.34 8-3V12" /></svg><span class="menu-text">SQL activity &amp; locks</span></a>
           <a routerLink="/latest-changes" routerLinkActive="active"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7.5V12l3 2" /></svg><span class="menu-text">Latest changes</span></a>
           <a routerLink="/activity" routerLinkActive="active"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></svg><span class="menu-text">Live activity</span></a>
           <a routerLink="/tables" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18" /><path d="M3 15h18" /><path d="M9 10v10" /></svg><span class="menu-text">All history tables</span></a>
@@ -110,6 +111,7 @@ import { MODULE_NAMES, ModuleSummary } from './core/models';
                       <dd>Most error sources follow Season; a few follow Site as well. Server-wide sources ignore both.</dd>
                       <dt>Ignores both</dt>
                       <dd>SQL activity (Running now, Blocking &amp; locks, Deadlocks, Procedure stats, History, Audit history). It shows the whole server or database.</dd>
+                      <dd>Login failures. It shows every server in DB_SERVERS, whatever database is selected.</dd>
                     </dl>
                     <p class="muted">Tables without row-level security show all sites and seasons whatever is chosen here.</p>
                   </div>

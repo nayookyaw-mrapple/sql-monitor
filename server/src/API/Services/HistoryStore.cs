@@ -169,6 +169,9 @@ namespace API.Services
         /// <summary>Only this application (exact, case-insensitive), as worked out by AppName().</summary>
         public string? App { get; init; }
 
+        /// <summary>Sampled log only: failed, warning, ok or unknown (nothing recorded); null for all.</summary>
+        public string? Outcome { get; init; }
+
         /// <summary>Sampled log only: how the row was captured (running or last).</summary>
         public string? Capture { get; init; }
 
@@ -411,6 +414,14 @@ namespace API.Services
                 // Added later: the application each row came from.
                 AddAppColumn(d, "sampled_activity");
                 AddAppColumn(d, "audit_event");
+                // Added later: how the statement ended, where SQL Server recorded it (see OutcomeRecorder).
+                if (!cols.Any(c => (string?)c["name"] == "outcome"))
+                {
+                    Exec(d, "ALTER TABLE sampled_activity ADD COLUMN outcome TEXT");
+                    Exec(d, "ALTER TABLE sampled_activity ADD COLUMN outcome_label TEXT");
+                    Exec(d, "ALTER TABLE sampled_activity ADD COLUMN outcome_detail TEXT");
+                }
+                Exec(d, "CREATE TABLE IF NOT EXISTS outcome_state (server TEXT PRIMARY KEY, job_instance_id INTEGER NOT NULL)");
                 // Procedure usage: the last use of each procedure without reading the whole log.
                 Exec(d, "CREATE INDEX IF NOT EXISTS ix_sampled_proc ON sampled_activity (server, proc_name, last_seen) WHERE proc_name IS NOT NULL");
             }
@@ -451,6 +462,93 @@ namespace API.Services
                     st.ExecuteNonQuery();
                 }
                 tx.Commit();
+            }
+        }
+
+        /// <summary>
+        /// Rank of an outcome: a worse one replaces a better one on the same row, never the other way round. A row
+        /// that stands for several runs (×N) therefore stays "failed" once one of them failed.
+        /// </summary>
+        private const string OutcomeRank = "COALESCE(CASE outcome WHEN 'failed' THEN 3 WHEN 'warning' THEN 2 WHEN 'ok' THEN 1 END, 0)";
+
+        private static int RankOf(string outcome) => outcome switch { "failed" => 3, "warning" => 2, "ok" => 1, _ => 0 };
+
+        /// <summary>
+        /// Writes the outcome of finished SQL Agent job step runs onto the sampled rows seen inside them: same job and
+        /// step, and the time the row was seen overlaps the run. Returns how many rows were changed.
+        /// </summary>
+        public int ApplyJobOutcomes(string server, IReadOnlyList<JobStepRun> runs)
+        {
+            if (runs.Count == 0) return 0;
+            lock (_sync)
+            {
+                var d = Open();
+                using var tx = d.BeginTransaction();
+                // first_seen has the index: a row seen in a run was first seen no earlier than the clock hour before the run started.
+                using var st = Command(
+                    d,
+                    $@"UPDATE sampled_activity SET outcome = ?, outcome_label = ?, outcome_detail = ?
+                       WHERE server = ? AND first_seen >= ? AND first_seen <= ? AND last_seen >= ? AND job_name = ? AND {OutcomeRank} < ?",
+                    null, null, null, null, null, null, null, null, null);
+                st.Transaction = tx;
+                var changed = 0;
+                foreach (var run in runs)
+                {
+                    var o = Outcomes.ForRun(run);
+                    var end = run.Start.AddSeconds(run.Seconds);
+                    Bind(
+                        st,
+                        o.Key, o.Label, o.Detail, server,
+                        Serialize.FormatDate(run.Start.AddMinutes(-65)), Serialize.FormatDate(end.AddSeconds(5)), Serialize.FormatDate(run.Start.AddSeconds(-2)),
+                        Outcomes.JobName(run.Job, run.Step), RankOf(o.Key));
+                    changed += st.ExecuteNonQuery();
+                }
+                tx.Commit();
+                return changed;
+            }
+        }
+
+        /// <summary>
+        /// Marks the sampled rows of a session SQL Server chose as a deadlock victim: the request was alive at that
+        /// moment. <paramref name="sampleMs"/> is the sampling interval (a running row was last seen up to that long before it ended).
+        /// </summary>
+        public int ApplyDeadlockVictim(string server, DeadlockVictim victim, int sampleMs)
+        {
+            var o = Outcomes.ForVictim(victim);
+            lock (_sync)
+            {
+                return Exec(
+                    Open(),
+                    $@"UPDATE sampled_activity SET outcome = ?, outcome_label = ?, outcome_detail = ?
+                       WHERE server = ? AND first_seen >= ? AND first_seen <= ? AND last_seen >= ? AND session_id = ?
+                         AND COALESCE(request_start, first_seen) <= ? AND samples = CASE WHEN capture = 'last' THEN 1 ELSE samples END AND {OutcomeRank} < ?",
+                    o.Key, o.Label, o.Detail, server,
+                    Serialize.FormatDate(victim.At.AddDays(-1)), Serialize.FormatDate(victim.At.AddSeconds(2)),
+                    Serialize.FormatDate(victim.At.AddMilliseconds(-sampleMs - 2000)), victim.SessionId,
+                    Serialize.FormatDate(victim.At.AddSeconds(1)), RankOf(o.Key));
+            }
+        }
+
+        /// <summary>The newest sysjobhistory row already applied for a server, or null when none has been.</summary>
+        public long? GetJobOutcomePosition(string server)
+        {
+            lock (_sync)
+            {
+                var r = Get(Open(), "SELECT job_instance_id AS id FROM outcome_state WHERE server = ?", server);
+                return r is null ? null : Js.ToLong(r["id"]);
+            }
+        }
+
+        /// <summary>Remembers the newest sysjobhistory row applied for a server.</summary>
+        public void SetJobOutcomePosition(string server, long instanceId)
+        {
+            lock (_sync)
+            {
+                Exec(
+                    Open(),
+                    @"INSERT INTO outcome_state (server, job_instance_id) VALUES (?, ?)
+                      ON CONFLICT (server) DO UPDATE SET job_instance_id = excluded.job_instance_id",
+                    server, instanceId);
             }
         }
 
@@ -569,6 +667,15 @@ namespace API.Services
                 where.Add($"({string.Join(" OR ", whoCols.Select(c => $@"{c} LIKE ? ESCAPE '\'"))})");
                 foreach (var _ in whoCols) args.Add(Like(f.Who));
             }
+            if (!string.IsNullOrEmpty(f.Outcome) && table == "sampled_activity")
+            {
+                if (f.Outcome == "unknown") where.Add("outcome IS NULL");
+                else
+                {
+                    where.Add("outcome = ?");
+                    args.Add(f.Outcome);
+                }
+            }
             if (!string.IsNullOrEmpty(f.WhoType)) where.Add(WhoTypes[f.WhoType]);
             if (!string.IsNullOrEmpty(f.Login))
             {
@@ -607,7 +714,7 @@ namespace API.Services
             @"id, db, session_id AS sessionId, request_start AS requestStart, first_seen AS firstSeen, last_seen AS lastSeen, samples, action, command,
               proc_name AS procName, statement, tables, login_name AS loginName, host_name AS hostName, client_address AS clientAddress,
               program_name AS programName, job_name AS jobName, elapsed_ms AS elapsedMs, cpu_ms AS cpuMs, logical_reads AS logicalReads,
-              writes, rows_affected AS rowsAffected, capture, app",
+              writes, rows_affected AS rowsAffected, capture, app, outcome, outcome_label AS outcomeLabel, outcome_detail AS outcomeDetail",
             f);
 
         /// <summary>A page of the audit log, newest first.</summary>

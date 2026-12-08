@@ -9,6 +9,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/latest-changes/latest-changes').then((m) => m.LatestChanges),
   },
   { path: 'errors', title: 'Errors · SQL Monitor', loadComponent: () => import('./pages/errors/errors').then((m) => m.Errors) },
+  {
+    path: 'login-failures',
+    title: 'Login failures · SQL Monitor',
+    loadComponent: () => import('./pages/login-failures/login-failures').then((m) => m.LoginFailuresPage),
+  },
   { path: 'jobs', title: 'SQL Agent jobs · SQL Monitor', loadComponent: () => import('./pages/jobs/jobs').then((m) => m.Jobs) },
   {
     path: 'procedures',

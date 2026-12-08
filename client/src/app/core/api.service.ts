@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ActivityEvent, AgentJobDetail, AgentJobs,AuditEvent, HistoryPage, HistoryQuery, HistoryStatus, SampledActivity, Deadlock, LockRow, ProcStat, ProcUsageResult,SqlLive, SqlScope, ErrorSourceStatus, ErrorsPage, ErrorsQuery, LatestChangeRow, RecurringError, MonitorStatus, RowsPage, RowsQuery, Summary, TableDetail, TableSummary } from './models';
+import { ActivityEvent, AgentJobDetail, AgentJobs,AuditEvent, HistoryPage, HistoryQuery, HistoryStatus, SampledActivity, Deadlock, LockRow, ProcStat, ProcUsageResult,SqlLive, SqlScope, ErrorSourceStatus, ErrorsPage, ErrorsQuery, LatestChangeRow, LoginFailures, RecurringError, MonitorStatus, RowsPage, RowsQuery, Summary, TableDetail, TableSummary } from './models';
 
 function params(obj: object): HttpParams {
   let p = new HttpParams();
@@ -61,6 +61,11 @@ export class ApiService {
   /** Steps and recent runs of one SQL Agent job. */
   job(jobId: string): Observable<AgentJobDetail> {
     return this.http.get<AgentJobDetail>(`/api/jobs/${encodeURIComponent(jobId)}`);
+  }
+
+  /** Failed logins on every configured SQL Server, with a likely cause. */
+  loginFailures(days: number, refresh = false): Observable<LoginFailures> {
+    return this.http.get<LoginFailures>('/api/login-failures', { params: params({ days, refresh: refresh ? 1 : undefined }) });
   }
 
   sqlLive(scope: SqlScope, background = false): Observable<SqlLive> {

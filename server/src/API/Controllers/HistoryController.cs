@@ -23,9 +23,10 @@ namespace API.Controllers
         private readonly HistoryStore _store;
         private readonly Sampler _sampler;
         private readonly AuditReader _audit;
+        private readonly OutcomeRecorder _outcomes;
 
         /// <summary>Creates the controller.</summary>
-        public HistoryController(MonitorConfig config, Db db, TargetRegistry targets, HistoryStore store, Sampler sampler, AuditReader audit)
+        public HistoryController(MonitorConfig config, Db db, TargetRegistry targets, HistoryStore store, Sampler sampler, AuditReader audit, OutcomeRecorder outcomes)
         {
             _config = config;
             _db = db;
@@ -33,6 +34,7 @@ namespace API.Controllers
             _store = store;
             _sampler = sampler;
             _audit = audit;
+            _outcomes = outcomes;
         }
 
         private string? ScopeDb() => Request.Scope() == "server" ? null : _targets.Current.Database;
@@ -46,6 +48,8 @@ namespace API.Controllers
             if (whoType != null && !WhoTypes.Contains(whoType)) throw new HttpError(400, "Invalid whoType");
             var capture = Request.Str("capture");
             if (capture != null && capture != "running" && capture != "last") throw new HttpError(400, "Invalid capture");
+            var outcome = Request.Str("outcome");
+            if (outcome != null && !Outcomes.FilterKeys.Contains(outcome)) throw new HttpError(400, "Invalid outcome");
             return new HistoryFilter
             {
                 Server = _targets.Current.Server,
@@ -60,6 +64,7 @@ namespace API.Controllers
                 NotLogin = Request.Str("notLogin"),
                 App = Request.Str("app"),
                 Capture = capture,
+                Outcome = outcome,
                 Page = page ?? Request.Page(),
                 PageSize = pageSize ?? Request.PageSize(),
             };
@@ -84,12 +89,13 @@ namespace API.Controllers
             });
         }
 
-        /// <summary>A page of the sampled activity log.</summary>
+        /// <summary>A page of the sampled activity log, each row with its outcome.</summary>
         [HttpGetOrHead("sampled")]
         public IActionResult Sampled()
         {
             var f = Filter();
             var r = _store.QuerySampled(f);
+            _outcomes.Finish(f.Server, r.Rows);
             return Ok(new { rows = r.Rows, total = r.Total, totalPages = r.TotalPages, page = f.Page, pageSize = f.PageSize });
         }
 
@@ -106,7 +112,9 @@ namespace API.Controllers
         [HttpGetOrHead("sampled/export")]
         public IActionResult SampledExport()
         {
-            var r = _store.QuerySampled(Filter(1, ExportMaxRows));
+            var f = Filter(1, ExportMaxRows);
+            var r = _store.QuerySampled(f);
+            _outcomes.Finish(f.Server, r.Rows);
             return Ok(new { rows = r.Rows, total = r.Total, limit = ExportMaxRows });
         }
 

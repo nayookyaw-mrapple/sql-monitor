@@ -133,6 +133,13 @@ type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row
           <option value="running" [selected]="capture() === 'running'">Seen running</option>
           <option value="last" [selected]="capture() === 'last'">After it finished</option>
         </select>
+        <select [value]="outcome()" (change)="outcome.set($any($event.target).value); page.set(1)" aria-label="Result" title="How it ended, where SQL Server recorded that. See the Guide.">
+          <option value="" [selected]="outcome() === ''">All results</option>
+          <option value="failed" [selected]="outcome() === 'failed'">Failed</option>
+          <option value="warning" [selected]="outcome() === 'warning'">Retried / cancelled</option>
+          <option value="ok" [selected]="outcome() === 'ok'">Job step succeeded</option>
+          <option value="unknown" [selected]="outcome() === 'unknown'">Running / not recorded</option>
+        </select>
       }
       <button type="button" class="btn" (click)="reload()" [disabled]="loading()">{{ loading() ? 'Loading…' : 'Refresh' }}</button>
       <button type="button" class="btn" (click)="openExport()" [disabled]="total() === 0" title="Export every row matching these filters to Excel or PDF, with a preview first">Export…</button>
@@ -146,6 +153,9 @@ type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row
             <tr>
               <th>When</th>
               <th>Action</th>
+              @if (kind() === 'sampled') {
+                <th title="How it ended, as far as SQL Server recorded it. See the Guide.">Result</th>
+              }
               <th>Who</th>
               <th>App</th>
               @if (kind() === 'sampled') {
@@ -172,6 +182,7 @@ type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row
                       <div class="muted small" title="Too quick to be seen running: this is the last batch the session had finished when the sampler looked. Repeats of the same batch by the same login, host and app within the hour are counted on one row.">after it finished{{ r.samples > 1 ? ' · ×' + r.samples : '' }}</div>
                     }
                   </td>
+                  <td class="nowrap"><span class="sev" [class]="outcomeClass(r.outcome)" [title]="r.outcomeDetail">{{ r.outcomeLabel }}</span></td>
                   <td class="who">
                     <div class="who-login ellipsis">{{ r.loginName }}{{ r.hostName ? ' @ ' + r.hostName : '' }}</div>
                     <div class="muted small ellipsis">{{ r.jobName ? 'Agent job: ' + r.jobName : r.programName }}</div>
@@ -213,7 +224,7 @@ type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row
             }
             @if (total() === 0) {
               <tr>
-                <td [attr.colspan]="kind() === 'sampled' ? 8 : 7" class="empty">{{ loading() ? 'Loading…' : 'Nothing recorded for this filter.' }}</td>
+                <td [attr.colspan]="kind() === 'sampled' ? 9 : 7" class="empty">{{ loading() ? 'Loading…' : 'Nothing recorded for this filter.' }}</td>
               </tr>
             }
           </tbody>
@@ -274,6 +285,44 @@ type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row
             </dd>
           </dl>
 
+          @if (kind() === 'sampled') {
+            <h3>Result</h3>
+            <p>
+              SQL Server does not record whether a statement succeeded or failed. This column shows an ending only where SQL Server did
+              record one, and says "Not recorded" everywhere else. It never guesses.
+            </p>
+            <dl>
+              <dt><span class="sev sev-info">Running</span></dt>
+              <dd>Still executing when the server was last sampled.</dd>
+              <dt><span class="sev sev-ok">Job step succeeded</span></dt>
+              <dd>
+                The statement ran inside a SQL Agent job step, and Agent recorded that the step finished without an error. That covers every
+                statement in the step.
+              </dd>
+              <dt><span class="sev sev-error">Job step failed</span></dt>
+              <dd>
+                The job step it ran in failed. The statement is one of those seen in that step, not necessarily the one that failed: click
+                the row for Agent's message, which names the error.
+              </dd>
+              <dt><span class="sev sev-warning">Job step retried / cancelled</span></dt>
+              <dd>The job step failed and Agent retried it, or it was stopped.</dd>
+              <dt><span class="sev sev-error">Deadlock victim</span></dt>
+              <dd>SQL Server picked this session as the victim of a deadlock and rolled its transaction back.</dd>
+              <dt><span class="sev sev-off">Not recorded</span></dt>
+              <dd>
+                It ended and nothing recorded how. This is the normal case for applications and for SQL typed in SSMS: most of these
+                succeeded, but a failure looks the same here. A failure appears on the Errors page only if the application logged it. It is
+                also shown for a job step that has not finished yet.
+              </dd>
+            </dl>
+            <p>
+              Results are saved onto the rows as they happen, because SQL Agent keeps only its newest 1,000 history rows (often under an
+              hour on a busy server). Rows sampled before this was switched on, or while SQL Monitor was stopped for longer than Agent
+              keeps its history, stay "Not recorded". A row marked ×N stands for several runs in the hour and shows the worst result
+              among them.
+            </p>
+          }
+
           <h3>Columns</h3>
           <dl>
             <dt>When</dt>
@@ -321,6 +370,8 @@ type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row
             <dd>Pick one application to see only what it ran. The number is how many saved rows it has.</dd>
             <dt>Running + finished</dt>
             <dd>Show only rows seen running, or only rows captured after they finished.</dd>
+            <dt>All results</dt>
+            <dd>Show only rows with one Result, for example only the failed ones.</dd>
           </dl>
 
           <h3>What can be missing</h3>
@@ -406,6 +457,8 @@ type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row
         </div>
         @if (s.kind === 'sampled') {
           <dl>
+            <dt>Result</dt>
+            <dd><span class="sev" [class]="outcomeClass(s.row.outcome)">{{ s.row.outcomeLabel }}</span> {{ s.row.outcomeDetail }}</dd>
             <dt>Procedure</dt><dd>{{ s.row.procName ?? 'None: direct SQL, not run from a stored procedure' }}</dd>
             <dt>Tables named in the statement (best effort)</dt><dd>{{ s.row.tables ?? '—' }}</dd>
             <dt>Database</dt><dd>{{ s.row.db }}</dd>
@@ -476,6 +529,7 @@ export class SqlHistory {
   /** Domain-user dropdown: '' = all, 'only:LOGIN' = just that login, 'not:LOGIN' = domain users except that login. */
   protected readonly loginChoice = signal('');
   protected readonly capture = signal<'' | 'running' | 'last'>('');
+  protected readonly outcome = signal<'' | 'failed' | 'warning' | 'ok' | 'unknown'>('');
   protected readonly logins = signal<{ login: string; rows: number }[]>([]);
   /** App dropdown: '' = all, otherwise exactly that application. */
   protected readonly app = signal('');
@@ -496,6 +550,11 @@ export class SqlHistory {
 
   protected readonly fmt = duration;
   protected readonly actionClass = actionClass;
+
+  /** Colour of a Result label. */
+  protected outcomeClass(outcome: SampledActivity['outcome']): string {
+    return { running: 'sev-info', ok: 'sev-ok', failed: 'sev-error', warning: 'sev-warning', unknown: 'sev-off' }[outcome] ?? 'sev-off';
+  }
 
   private requestId = 0;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -530,6 +589,7 @@ export class SqlHistory {
         ...this.loginFilter(),
         app: this.app() || undefined,
         capture: this.capture() || undefined,
+        outcome: (this.kind() === 'sampled' && this.outcome()) || undefined,
         page: this.page(),
         pageSize: this.pageSize(),
       };
@@ -590,6 +650,7 @@ export class SqlHistory {
       ...this.loginFilter(),
       app: this.app() || undefined,
       capture: this.capture() || undefined,
+        outcome: (this.kind() === 'sampled' && this.outcome()) || undefined,
     };
     const target = this.ctx.target();
     const server = target?.server ?? '';
@@ -610,6 +671,7 @@ export class SqlHistory {
     if (query.notLogin) details.push(['Excluding login', query.notLogin]);
     if (query.app) details.push(['App', query.app]);
     if (query.capture) details.push(['Captured', query.capture === 'last' ? 'After it finished' : 'While running']);
+    if (query.outcome) details.push(['Result', { failed: 'Failed', warning: 'Retried / cancelled', ok: 'Job step succeeded', unknown: 'Running / not recorded' }[query.outcome]]);
     const now = new Date();
     const p = (n: number) => String(n).padStart(2, '0');
     const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;

@@ -330,6 +330,9 @@ namespace API.Services
             return loops;
         }
 
+        /// <summary>When the server was last sampled (its own clock), or null when it is not being sampled.</summary>
+        public string? LastPollAt(string server) => _states.TryGetValue(server.ToUpperInvariant(), out var st) ? st.LastPollAt : null;
+
         /// <summary>State of the sampler for a server, for the UI.</summary>
         public object Status(string server)
         {

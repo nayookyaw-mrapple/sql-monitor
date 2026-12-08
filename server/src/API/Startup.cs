@@ -87,9 +87,11 @@ namespace API
             services.AddSingleton<ErrorService>();
             services.AddSingleton<SqlActivityService>();
             services.AddSingleton<AgentJobService>();
+            services.AddSingleton<LoginFailureService>();
             services.AddSingleton<HistoryStore>();
             services.AddSingleton<Sampler>();
             services.AddSingleton<AuditReader>();
+            services.AddSingleton<OutcomeRecorder>();
 
             services.AddHostedService<MonitorHostedService>();
         }

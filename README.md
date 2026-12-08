@@ -101,6 +101,8 @@ The `maui` login is `db_owner`, so read-only is enforced by the service:
 - every statement comes from a fixed SELECT template; table/column names must exist in the catalog and are bracket-quoted
 - all user values are bound parameters
 - `Db.AssertReadOnly()` rejects any statement containing DML/DDL/EXEC keywords
+- two exceptions, both fixed text in `Db.cs` that no caller can change: `xp_readerrorlog` and `xp_enumerrorlogs`,
+  the system procedures that read the SQL Server error log for the Login failures page. They only read.
 - data queries use `READ UNCOMMITTED` so long scans never block application writes (set `READ_UNCOMMITTED=false` to change)
 
 ## Performance notes
@@ -140,6 +142,32 @@ Sources live in `server/src/API/Services/ErrorSources.cs`. To add one, append an
 **SQL Agent access:** the `maui` login cannot read `msdb` job history. Either a DBA grants it
 (the page shows the exact script) or set `MSDB_USER` / `MSDB_PASSWORD` in `server/.env` to a login that can.
 Access is re-checked every 5 minutes, so no restart is needed after the grant.
+
+## Login failures page
+
+Connections SQL Server refused, with the likely cause: wrong password, login missing, database offline or missing,
+secondary copy, login with no user in the database, and so on. Its own menu entry (`/login-failures`).
+
+- **All servers at once.** It reads every server in `DB_SERVERS`, whatever database is selected. A client that still
+  points at an old server fails there, not on the server you are looking at, so one server is not enough.
+- **Source:** each server's error log, searched for "Login failed" with `xp_readerrorlog` (SQL Server records failed
+  logins there by default). Site and Season do not apply.
+- **By cause** groups the lines by server, login, reason and client address, newest first, with a count and the first
+  and last time. **Log lines** lists the newest 1,000 raw lines.
+- **Cause:** from the reason in the log line. For "Failed to open the database" the page also looks the database up
+  in `sys.databases` on that server and says whether it is missing, offline, a secondary copy or online (then the
+  login has no user in it).
+- **Client:** the address in the log line. A host name is shown when that address has open connections on one of the
+  servers that all report the same name.
+- **How far back:** as far as the error log files go (SQL Server keeps 7 by default and starts a new one at each
+  restart). Period: 24 h, 7 days or 30 days. Results are cached for 60 seconds.
+- **Access:** reading the error log needs `sysadmin`, `securityadmin` or `VIEW ANY ERROR LOG` (SQL Server 2022+).
+  A server that refuses is listed as "could not be read" and the others still show.
+- **Not covered:** connections that never reached SQL Server (wrong server name, firewall, network), and servers that
+  are not in `DB_SERVERS`.
+
+Code: `LoginFailureService` (reading, grouping), `LoginFailureText` (parsing and the cause wording, unit-tested),
+`client/src/app/pages/login-failures`.
 
 ## SQL Agent jobs page
 
@@ -199,6 +227,17 @@ SQL Monitor writes to; nothing is written to SQL Server. Rows are deleted after 
   (INSERT / UPDATE / DELETE / …) and the tables named in the statement. Table names are a text match: they can
   include views or functions, and cannot see inside dynamic SQL or nested procedures. The monitor's own queries
   are left out.
+- **Result column (sampled).** SQL Server keeps no success / failure per statement, so the Result shows an ending
+  only where one was recorded, and "Not recorded" everywhere else; it never guesses. Sources: the outcome of the
+  SQL Agent job step the statement ran in (`msdb.dbo.sysjobhistory`: succeeded, failed with Agent's message,
+  retried, cancelled) and deadlock victims (`system_health`). A row seen in the newest sample shows "Running".
+  Because Agent keeps only its newest 1,000 history rows (100 per job; about 20 minutes for the busy jobs on
+  production), a background recorder (`OutcomeRecorder`, every 20 s for the `HISTORY_SERVERS`) saves each result
+  onto the history rows as it appears. Rows sampled before this existed, or while SQL Monitor was stopped longer
+  than Agent keeps its history, stay "Not recorded". A failed job step marks every statement seen in that step, not
+  only the one that failed. A "×N" row shows the worst result among its runs. Statements from applications and SSMS
+  are always "Not recorded": a complete per-statement result would need a DBA-created Extended Events session
+  capturing `error_reported` and `attention`, which SQL Monitor does not create.
 - **Audit setup:** SQL Monitor never creates the audit. The Audit history tab shows a script, written for the
   selected database, that a DBA runs once (server audit `HISTORY_AUDIT_NAME`, default `SQL_Monitor_Audit`, plus a
   database audit specification covering every table and procedure). Until then the tab says "not set up" and

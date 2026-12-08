@@ -214,6 +214,57 @@ namespace API.Infrastructure
             }
         }
 
+        /// <summary>
+        /// The only two statements in this service that are not SELECTs. SQL Server offers no view of its error
+        /// log, only these two system procedures, and both only read. The text is fixed here so that no caller
+        /// can pass SQL of its own; values are bound parameters.
+        /// </summary>
+        private const string ErrorLogRead = "EXEC master.dbo.xp_readerrorlog @log, 1, @search, NULL, @from, NULL, N'desc'";
+
+        private const string ErrorLogList = "EXEC master.dbo.xp_enumerrorlogs";
+
+        /// <summary>
+        /// Lines of one SQL Server error log file (0 = current, 1 = the one before, ...) on <paramref name="server"/>
+        /// that contain <paramref name="search"/> and were written at or after <paramref name="from"/>, newest first.
+        /// Columns: LogDate, ProcessInfo, Text.
+        /// </summary>
+        public Task<List<Row>> ReadErrorLogAsync(string server, int logNumber, string search, DateTime from, CancellationToken signal) =>
+            RunFixedAsync(server, ErrorLogRead, signal,
+                new SqlParameter("@log", SqlDbType.Int) { Value = logNumber },
+                new SqlParameter("@search", SqlDbType.NVarChar, 255) { Value = search },
+                new SqlParameter("@from", SqlDbType.DateTime) { Value = from });
+
+        /// <summary>The error log files SQL Server keeps on <paramref name="server"/>: number, date last written, size.</summary>
+        public Task<List<Row>> ErrorLogFilesAsync(string server, CancellationToken signal) => RunFixedAsync(server, ErrorLogList, signal);
+
+        private async Task<List<Row>> RunFixedAsync(string server, string text, CancellationToken signal, params SqlParameter[] parameters)
+        {
+            if (signal.IsCancellationRequested) throw new CancelledError();
+            try
+            {
+                await using var connection = new SqlConnection(ConnectionString(PoolName.Master, server));
+                await connection.OpenAsync(signal);
+                await using var command = connection.CreateCommand();
+                command.CommandText = text;
+                command.CommandTimeout = 120;
+                command.Parameters.AddRange(parameters);
+
+                var rows = new List<Row>();
+                await using var reader = await command.ExecuteReaderAsync(signal);
+                while (await reader.ReadAsync(signal))
+                {
+                    var row = new Row(reader.FieldCount);
+                    for (var i = 0; i < reader.FieldCount; i++) row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                    rows.Add(row);
+                }
+                return rows;
+            }
+            catch (Exception) when (signal.IsCancellationRequested)
+            {
+                throw new CancelledError();
+            }
+        }
+
         /// <summary>The login SQL Monitor is connected as: the SQL login, or DOMAIN\user with Windows Authentication.</summary>
         public async Task<string> DbLoginAsync()
         {

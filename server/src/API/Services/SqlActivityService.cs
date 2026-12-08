@@ -250,6 +250,23 @@ namespace API.Services
 
         private sealed record DeadlockCache(long At, DateTime ReadAt, List<Deadlock> Rows);
 
+        /// <summary>The victim of every deadlock on the current server that SQL Server still has a report of (same 60 s cache).</summary>
+        public async Task<List<DeadlockVictim>> DeadlockVictimsAsync(CancellationToken signal)
+        {
+            await DeadlocksAsync("server", false, signal);
+            var victims = new List<DeadlockVictim>();
+            if (!_deadlockCache.TryGetValue(_targets.Current.Server, out var c)) return victims;
+            foreach (var d in c.Rows)
+            {
+                if (Outcomes.Time(Js.Text(d.At)) is not { } at) continue;
+                foreach (var p in d.Processes)
+                {
+                    if (p["isVictim"] is true && p["sessionId"] is { } sid) victims.Add(new DeadlockVictim(Js.ToLong(sid), at, Js.Text(d.Objects)));
+                }
+            }
+            return victims;
+        }
+
         /// <summary>Deadlocks from the system_health Extended Events files (cached 60 s per server).</summary>
         public async Task<object> DeadlocksAsync(string scope, bool refresh, CancellationToken signal)
         {
