@@ -118,22 +118,3 @@ export interface RowsQuery {
   filterColumn?: string;
   filterValue?: string;
 }
-
-export const MODULE_NAMES: Record<string, string> = {
-  cmr: 'Commercial Reports',
-  cs: 'Coolstore',
-  dash: 'Dashboards',
-  edi: 'EDI',
-  hq: 'Head Office',
-  lab: 'Laboratory',
-  lo: 'Logistics',
-  ma: 'Packhouse (MA)',
-  maui: 'MAUI',
-  pk: 'Packing',
-  pp: 'Production Planning',
-  qa: 'Quality Assurance',
-  scada: 'SCADA',
-  sw: 'System / Shared',
-  sys: 'System',
-  vp: 'VP',
-};

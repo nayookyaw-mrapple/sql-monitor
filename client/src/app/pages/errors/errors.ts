@@ -10,8 +10,7 @@ import { AgoPipe, CellPipe, CompactPipe } from '../../shared/format';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { DateRange, RangeChange, normalizeRange, resolveRange } from '../../shared/date-range';
 import { Pager } from '../../shared/pager';
-
-const LAST_SEEN_KEY = 'nay-monitor.errors.lastSeen';
+import { COPIED_FEEDBACK_MS, DEFAULT_PAGE_SIZE, PAGE_REFRESH, PAGE_SIZES, STORAGE_KEYS } from '../../constants';
 
 @Component({
   selector: 'app-errors',
@@ -20,6 +19,8 @@ const LAST_SEEN_KEY = 'nay-monitor.errors.lastSeen';
   styleUrl: './errors.scss',
 })
 export class Errors {
+  protected readonly autoRefresh = PAGE_REFRESH.errors;
+  protected readonly pageSizes = PAGE_SIZES.standard;
   // Query params, bound by withComponentInputBinding.
   readonly source = input<string>();
   readonly tab = input<'recent' | 'recurring', string | undefined>('recent', { transform: (v) => (v === 'recurring' ? 'recurring' : 'recent') });
@@ -75,7 +76,7 @@ export class Errors {
       q: {
         source: this.source() || undefined,
         page: Math.max(1, Number(this.page()) || 1),
-        pageSize: Number(this.size()) || 50,
+        pageSize: Number(this.size()) || DEFAULT_PAGE_SIZE,
         from: range.from,
         to: range.to,
         search: this.q() || undefined,
@@ -198,7 +199,7 @@ export class Errors {
     try {
       await navigator.clipboard.writeText(text);
       this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 1500);
+      setTimeout(() => this.copied.set(false), COPIED_FEEDBACK_MS);
     } catch {
       /* clipboard blocked */
     }
@@ -232,7 +233,7 @@ export class Errors {
 
   private readLastSeen(): string {
     try {
-      return localStorage.getItem(LAST_SEEN_KEY) ?? '';
+      return localStorage.getItem(STORAGE_KEYS.errorsLastSeen) ?? '';
     } catch {
       return '';
     }
@@ -243,8 +244,8 @@ export class Errors {
     const newest = rows.reduce((m, r) => (r.at && r.at > m ? r.at : m), '');
     if (!newest) return;
     try {
-      const stored = localStorage.getItem(LAST_SEEN_KEY) ?? '';
-      if (newest > stored) localStorage.setItem(LAST_SEEN_KEY, newest);
+      const stored = localStorage.getItem(STORAGE_KEYS.errorsLastSeen) ?? '';
+      if (newest > stored) localStorage.setItem(STORAGE_KEYS.errorsLastSeen, newest);
     } catch {
       /* storage unavailable */
     }

@@ -54,6 +54,22 @@ server/
 
 `/swagger` lists the API routes.
 
+## Client layout
+
+```
+client/src/app/
+  app.ts, app.html, app.scss   shell: menu, top bar, new-error alerts
+  app.routes.ts                the pages and their URLs
+  constants/                   every fixed number and name: intervals, page sizes, storage keys, labels, export colours
+  models/                      shapes of the JSON the API sends and accepts, one file per area
+  core/                        API service, selected database / site / season
+  shared/                      auto-refresh, date range, pager, new-error alerts, formatting
+  pages/<page>/                one folder per page: <page>.ts, <page>.html, <page>.scss
+```
+
+A value that could change (an interval, a page size, a name saved in the browser) belongs in `constants/`, not in
+the page. Export column lists stay beside their page (`*-export.ts`).
+
 **Publishing** (`dotnet publish server/src/API -c Release -o <folder>`): put `.env` next to `API.dll` (relative
 paths such as `data/history.db` are resolved from the folder holding `.env`) and copy the built UI into a
 `wwwroot` folder beside it. `SQLMONITOR_ROOT` overrides the folder.
@@ -195,7 +211,7 @@ Log lines export every page, up to the newest 1,000 lines the server sends. Code
 
 ## SQL Agent jobs page
 
-Every SQL Server Agent job on the selected database's server (`/jobs`), searchable, with tiles for failed /
+Every SQL Server Agent job on the selected database's server (`/agent-jobs`), searchable, with tiles for failed /
 running / succeeded / disabled. Each row shows the last outcome, when it ran and how long it took, the next run,
 runs and failures in the last 7 days, and the error of the step that failed. Clicking a job opens its recent runs
 (every step with its message, SQL error number and retries) and the command of each step.

@@ -4,11 +4,12 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { LatestChangeRow, MODULE_NAMES, MonitorStatus } from '../../models';
+import { LatestChangeRow, MonitorStatus } from '../../models';
 import { AgoPipe, CellPipe, actionClass } from '../../shared/format';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { DateRange, RangeChange, normalizeRange, resolveRange } from '../../shared/date-range';
 import { Pager } from '../../shared/pager';
+import { DEFAULT_PAGE_SIZE, LATEST_CHANGES_PER_TABLE, MODULE_NAMES, PAGE_REFRESH, PAGE_SIZES } from '../../constants';
 
 @Component({
   selector: 'app-latest-changes',
@@ -17,6 +18,8 @@ import { Pager } from '../../shared/pager';
   styleUrl: './latest-changes.scss',
 })
 export class LatestChanges {
+  protected readonly autoRefresh = PAGE_REFRESH.latestChanges;
+  protected readonly pageSizes = PAGE_SIZES.short;
   // Query params (bound by withComponentInputBinding): ?range=24h|7d|30d|all|custom&from=&to=
   readonly range = input<string>();
   readonly from = input<string>();
@@ -40,8 +43,8 @@ export class LatestChanges {
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(50);
-  protected readonly perTable = signal(25);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
+  protected readonly perTable = signal(LATEST_CHANGES_PER_TABLE);
 
   // Filters. Action, user and table are applied by the server (so matches are not cut off by the
   // per-table row cap); the search box filters the rows already loaded.

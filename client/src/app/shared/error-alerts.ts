@@ -4,8 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { ContextService } from '../core/context.service';
-
-type AlertKind = 'error' | 'login' | 'sql';
+import { ALERT_KIND_LABEL, ALERT_LOGIN_FAILURE_DAYS, ALERT_POLL_MS, ALERT_PREVIEW_ITEMS, AlertKind, STORAGE_KEYS } from '../constants';
 
 interface AlertItem {
   kind: AlertKind;
@@ -27,11 +26,6 @@ interface KindCount {
   /** False when that source could not be read on the last check. */
   ok: boolean;
 }
-
-const POLL_MS = 5_000;
-const PREVIEW = 30;
-const MUTE_KEY = 'sqlmonitor.alerts.muted';
-const KIND_LABEL: Record<AlertKind, string> = { error: 'Error', login: 'Login failure', sql: 'SQL failed' };
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
@@ -58,7 +52,7 @@ export class ErrorAlerts {
   private readonly ctx = inject(ContextService);
   private readonly router = inject(Router);
 
-  protected readonly kindLabel = KIND_LABEL;
+  protected readonly kindLabel = ALERT_KIND_LABEL;
 
   /** When watching started. */
   private readonly since = signal(new Date());
@@ -73,7 +67,7 @@ export class ErrorAlerts {
   /** Items newer than this are marked as new in the list. */
   protected readonly ackAt = signal(stamp(new Date()));
   protected readonly open = signal(false);
-  protected readonly muted = signal(localStorage.getItem(MUTE_KEY) === '1');
+  protected readonly muted = signal(localStorage.getItem(STORAGE_KEYS.alertsMuted) === '1');
   protected readonly lastCheck = signal('');
 
   /** The next result is a new starting point (database changed): count it, but do not pop up for it. */
@@ -92,7 +86,7 @@ export class ErrorAlerts {
     // A check that is still waiting for its answer is not doubled up.
     const timer = setInterval(() => {
       if (!this.busy) this.poll();
-    }, POLL_MS);
+    }, ALERT_POLL_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
@@ -124,7 +118,7 @@ export class ErrorAlerts {
 
   protected setMuted(on: boolean): void {
     this.muted.set(on);
-    localStorage.setItem(MUTE_KEY, on ? '1' : '0');
+    localStorage.setItem(STORAGE_KEYS.alertsMuted, on ? '1' : '0');
   }
 
   /** Opens the page that lists that kind, filtered to "since you started" where the page can be. */
@@ -150,9 +144,9 @@ export class ErrorAlerts {
     const database = this.ctx.target()?.database ?? 'this database';
 
     forkJoin({
-      errors: this.api.errors({ page: 1, pageSize: PREVIEW, from, severity: 'error' }).pipe(catchError(() => of(null))),
-      logins: this.api.loginFailures(1).pipe(catchError(() => of(null))),
-      sql: this.api.historySampled({ scope: 'server', from, outcome: 'failed', page: 1, pageSize: PREVIEW }).pipe(catchError(() => of(null))),
+      errors: this.api.errors({ page: 1, pageSize: ALERT_PREVIEW_ITEMS, from, severity: 'error' }).pipe(catchError(() => of(null))),
+      logins: this.api.loginFailures(ALERT_LOGIN_FAILURE_DAYS).pipe(catchError(() => of(null))),
+      sql: this.api.historySampled({ scope: 'server', from, outcome: 'failed', page: 1, pageSize: ALERT_PREVIEW_ITEMS }).pipe(catchError(() => of(null))),
     }).subscribe(({ errors, logins, sql }) => {
       // A newer check (database switched, or restarted) has replaced this one.
       if (run !== this.run) return;
@@ -179,7 +173,7 @@ export class ErrorAlerts {
           origin: [r.sourceLabel, r.origin].filter(Boolean).join(' · '),
           message: [r.code, r.message].filter(Boolean).join(': '),
         })),
-        ...loginEvents.slice(0, PREVIEW).map((e) => ({
+        ...loginEvents.slice(0, ALERT_PREVIEW_ITEMS).map((e) => ({
           kind: 'login' as const,
           at: e.at,
           origin: [e.server, e.clientHost ?? e.clientIp].filter(Boolean).join(' · '),
@@ -193,7 +187,7 @@ export class ErrorAlerts {
         })),
       ]
         .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
-        .slice(0, PREVIEW);
+        .slice(0, ALERT_PREVIEW_ITEMS);
 
       this.kinds.set(kinds);
       this.items.set(items);

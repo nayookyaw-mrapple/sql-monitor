@@ -7,34 +7,12 @@ import { AgentJob, AgentJobDetail, AgentJobs, JobStatus } from '../../models';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe, CellPipe, duration } from '../../shared/format';
 import { ExportData, HistoryExport } from '../sql-activity/history-export';
-import { BRAND_THEME, ExportInfo } from '../sql-activity/history-export-files';
+import { ExportInfo } from '../sql-activity/history-export-files';
 import { JOBS_EXCEL, JOBS_PDF } from './agent-jobs-export';
+import { BRAND_THEME, COPIED_FEEDBACK_MS, JOB_RUNS_SHOWN, JOB_STATUS_CLASS, JOB_STATUS_LABEL, JOB_STATUS_RANK, PAGE_REFRESH } from '../../constants';
 
 type Filter = 'all' | 'failed' | 'running' | 'succeeded' | 'never' | 'disabled';
 type SortKey = 'status' | 'name' | 'lastRunAt' | 'lastSeconds' | 'nextRunAt' | 'failed7d';
-
-/** Default order: what needs attention first. */
-const STATUS_RANK: Record<JobStatus, number> = { failed: 0, retry: 1, cancelled: 1, running: 2, succeeded: 3, never: 4 };
-
-const STATUS_LABEL: Record<JobStatus, string> = {
-  failed: 'Failed',
-  retry: 'Retrying',
-  cancelled: 'Cancelled',
-  running: 'Running',
-  succeeded: 'Succeeded',
-  never: 'Never run',
-};
-
-const STATUS_CLASS: Record<JobStatus, string> = {
-  failed: 'sev-error',
-  retry: 'sev-warning',
-  cancelled: 'sev-warning',
-  running: 'sev-info',
-  succeeded: 'sev-ok',
-  never: 'sev-off',
-};
-
-const RUNS_SHOWN = 15;
 
 @Component({
   selector: 'app-agent-jobs',
@@ -43,6 +21,7 @@ const RUNS_SHOWN = 15;
   styleUrl: './agent-jobs.scss',
 })
 export class AgentJobsPage {
+  protected readonly autoRefresh = PAGE_REFRESH.agentJobs;
   private readonly api = inject(ApiService);
   protected readonly ctx = inject(ContextService);
 
@@ -105,7 +84,7 @@ export class AgentJobsPage {
 
   protected readonly shownRuns = computed(() => {
     const runs = this.detail()?.runs ?? [];
-    return this.allRuns() ? runs : runs.slice(0, RUNS_SHOWN);
+    return this.allRuns() ? runs : runs.slice(0, JOB_RUNS_SHOWN);
   });
 
   constructor() {
@@ -219,11 +198,11 @@ export class AgentJobsPage {
   }
 
   protected statusLabel(s: JobStatus): string {
-    return STATUS_LABEL[s] ?? s;
+    return JOB_STATUS_LABEL[s] ?? s;
   }
 
   protected statusClass(s: JobStatus): string {
-    return STATUS_CLASS[s] ?? 'sev-off';
+    return JOB_STATUS_CLASS[s] ?? 'sev-off';
   }
 
   /** Milliseconds since a database time. The database clock is taken to match this computer's. */
@@ -235,7 +214,7 @@ export class AgentJobsPage {
     try {
       await navigator.clipboard.writeText(text);
       this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 1500);
+      setTimeout(() => this.copied.set(false), COPIED_FEEDBACK_MS);
     } catch {
       /* clipboard blocked */
     }
@@ -259,7 +238,7 @@ export class AgentJobsPage {
       case 'name':
         return 0;
       case 'status':
-        return STATUS_RANK[a.status] - STATUS_RANK[b.status] || Number(b.enabled) - Number(a.enabled);
+        return JOB_STATUS_RANK[a.status] - JOB_STATUS_RANK[b.status] || Number(b.enabled) - Number(a.enabled);
       case 'lastSeconds':
         return (a.lastSeconds ?? -1) - (b.lastSeconds ?? -1);
       case 'failed7d':

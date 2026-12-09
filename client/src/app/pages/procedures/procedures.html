@@ -7,7 +7,7 @@
     </p>
   </div>
   <div class="toolbar">
-    <app-auto-refresh storageKey="procedures" [defaultMs]="60000" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load()" />
+    <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load()" />
   </div>
 </div>
 
@@ -162,7 +162,7 @@
     [page]="page()"
     [pageSize]="pageSize()"
     [total]="filtered().length"
-    [sizes]="[25, 50, 100, 200]"
+    [sizes]="pageSizes"
     (pageChange)="page.set($event)"
     (pageSizeChange)="pageSize.set($event); page.set(1)"
   />

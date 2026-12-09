@@ -1,22 +1,11 @@
 /** Columns of the SQL Agent jobs export. The files themselves are built by the shared export code. */
-import { AgentJob, JobStatus } from '../../models';
+import { AgentJob } from '../../models';
 import { duration } from '../../shared/format';
-import { ExportColumn, ExportTone } from '../sql-activity/history-export-files';
+import { ExportColumn } from '../sql-activity/history-export-files';
+import { JOB_STATUS_LABEL, JOB_STATUS_TONE, SECOND_MS } from '../../constants';
 
-const LABEL: Record<JobStatus, string> = {
-  failed: 'Failed',
-  retry: 'Retrying',
-  cancelled: 'Cancelled',
-  running: 'Running',
-  succeeded: 'Succeeded',
-  never: 'Never run',
-};
-
-/** The same colours as the outcome labels on the page. */
-const TONE: Record<JobStatus, ExportTone> = { failed: 'error', retry: 'warning', cancelled: 'warning', running: 'info', succeeded: 'ok', never: 'off' };
-
-const outcome = (j: AgentJob) => LABEL[j.status] + (j.enabled ? '' : ' (disabled)');
-const took = (j: AgentJob) => (j.lastSeconds === null ? '' : duration(j.lastSeconds * 1000));
+const outcome = (j: AgentJob) => JOB_STATUS_LABEL[j.status] + (j.enabled ? '' : ' (disabled)');
+const took = (j: AgentJob) => (j.lastSeconds === null ? '' : duration(j.lastSeconds * SECOND_MS));
 const clip = (s: string | null, max: number) => (!s ? '' : s.length > max ? `${s.slice(0, max - 1)}…` : s);
 /** The failing step and what it said when there is one, else the job's own outcome message. */
 const message = (j: AgentJob) => (j.failedStep ? `Step ${j.failedStep}: ${j.failedMessage ?? ''}` : (j.lastMessage ?? ''));
@@ -24,7 +13,7 @@ const runs = (j: AgentJob) => [...j.procs, ...j.files];
 
 export const JOBS_EXCEL: ExportColumn<AgentJob>[] = [
   { header: 'Job', width: 46, value: (j) => j.name },
-  { header: 'Last outcome', width: 16, value: (j) => LABEL[j.status], tone: (j) => TONE[j.status] },
+  { header: 'Last outcome', width: 16, value: (j) => JOB_STATUS_LABEL[j.status], tone: (j) => JOB_STATUS_TONE[j.status] },
   { header: 'Enabled', width: 9, value: (j) => (j.enabled ? 'Yes' : 'No'), tone: (j) => (j.enabled ? null : 'off') },
   { header: 'Last run', width: 21, value: (j) => j.lastRunAt },
   { header: 'Took', width: 13, value: took, numeric: true },
@@ -51,7 +40,7 @@ export const JOBS_EXCEL: ExportColumn<AgentJob>[] = [
 export const JOBS_PDF: ExportColumn<AgentJob>[] = [
   { header: 'Job', width: 19, value: (j) => [j.name, j.category].filter(Boolean).join('\n') },
   { header: 'What it runs', width: 17, value: (j) => clip(runs(j).slice(0, 3).join('\n') || j.preview, 200) + (runs(j).length > 3 ? `\n+${runs(j).length - 3} more` : '') },
-  { header: 'Last outcome', width: 9, value: (j) => outcome(j).toUpperCase(), tone: (j) => TONE[j.status] },
+  { header: 'Last outcome', width: 9, value: (j) => outcome(j).toUpperCase(), tone: (j) => JOB_STATUS_TONE[j.status] },
   { header: 'Last run', width: 10, value: (j) => (j.runningSince ? `running since\n${j.runningSince.slice(0, 19)}` : (j.lastRunAt?.slice(0, 19) ?? '')) },
   { header: 'Took', width: 6, value: took, numeric: true },
   { header: 'Next run', width: 9, value: (j) => j.nextRunAt?.slice(0, 16) ?? 'not scheduled' },

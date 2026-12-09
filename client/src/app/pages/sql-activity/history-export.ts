@@ -4,14 +4,10 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuditEvent, HistoryQuery, SampledActivity } from '../../models';
 import { AUDIT_EXCEL, AUDIT_PDF, ExportColumn, ExportInfo, SAMPLED_EXCEL, SAMPLED_PDF, buildExcel, buildPdf, downloadBlob } from './history-export-files';
+import { EXPORT_PREVIEW_ROWS, PDF_BUILD_PAINT_DELAY_MS, PDF_MAX_ROWS } from '../../constants';
 
 type Format = 'excel' | 'pdf';
 type AnyRow = SampledActivity | AuditEvent;
-
-/** Rows shown in the Excel preview (the file itself holds all of them). */
-const PREVIEW_ROWS = 100;
-/** A PDF much longer than this is slow to build and nobody reads it; Excel takes everything. */
-const PDF_MAX_ROWS = 5000;
 
 /** Rows a page already holds, with their columns, for a page that does not export from the history. */
 export interface ExportData {
@@ -63,7 +59,7 @@ export class HistoryExport implements OnInit, OnDestroy {
   private pdfObjectUrl: string | null = null;
 
   protected readonly truncated = computed(() => this.total() > this.rows().length);
-  protected readonly previewRows = computed(() => this.rows().slice(0, PREVIEW_ROWS));
+  protected readonly previewRows = computed(() => this.rows().slice(0, EXPORT_PREVIEW_ROWS));
   protected readonly pdfRowCount = computed(() => Math.min(this.rows().length, PDF_MAX_ROWS));
   protected readonly excelColumns = computed(() => (this.data()?.excel ?? (this.kind() === 'sampled' ? SAMPLED_EXCEL : AUDIT_EXCEL)) as unknown as ExportColumn<AnyRow>[]);
   private readonly pdfColumns = computed(() => (this.data()?.pdf ?? (this.kind() === 'sampled' ? SAMPLED_PDF : AUDIT_PDF)) as unknown as ExportColumn<AnyRow>[]);
@@ -120,7 +116,7 @@ export class HistoryExport implements OnInit, OnDestroy {
     this.error.set(null);
     try {
       // Let the "Building…" message paint before the (synchronous) layout work starts.
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => setTimeout(r, PDF_BUILD_PAINT_DELAY_MS));
       const rows = this.rows().slice(0, PDF_MAX_ROWS);
       this.pdfBlob = await buildPdf(rows, this.pdfColumns(), this.fileInfo(rows.length));
       this.pdfObjectUrl = URL.createObjectURL(this.pdfBlob);

@@ -14,7 +14,9 @@ export const routes: Routes = [
     title: 'Login failures · SQL Monitor',
     loadComponent: () => import('./pages/login-failures/login-failures').then((m) => m.LoginFailuresPage),
   },
-  { path: 'jobs', title: 'SQL Agent jobs · SQL Monitor', loadComponent: () => import('./pages/agent-jobs/agent-jobs').then((m) => m.AgentJobsPage) },
+  // The page used to be at /jobs: old bookmarks still open it.
+  { path: 'jobs', pathMatch: 'full', redirectTo: 'agent-jobs' },
+  { path: 'agent-jobs', title: 'SQL Agent jobs · SQL Monitor', loadComponent: () => import('./pages/agent-jobs/agent-jobs').then((m) => m.AgentJobsPage) },
   {
     path: 'procedures',
     title: 'Procedure usage · SQL Monitor',

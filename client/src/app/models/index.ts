@@ -7,5 +7,5 @@ export * from './tables';
 export * from './errors';
 export * from './sql-activity';
 export * from './history';
-export * from './jobs';
+export * from './agent-jobs';
 export * from './login-failures';

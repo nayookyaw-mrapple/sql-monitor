@@ -1,13 +1,5 @@
 import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
-
-const OPTIONS = [
-  { ms: 0, label: 'Off' },
-  { ms: 10_000, label: 'Every 10 s' },
-  { ms: 15_000, label: 'Every 15 s' },
-  { ms: 30_000, label: 'Every 30 s' },
-  { ms: 60_000, label: 'Every 1 min' },
-  { ms: 300_000, label: 'Every 5 min' },
-];
+import { CLOCK_TICK_MS, DEFAULT_REFRESH_MS, REFRESH_OPTIONS, SECOND_MS, STORAGE_KEYS } from '../constants';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -23,7 +15,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export class AutoRefresh implements OnInit {
   /** Remember the chosen interval under this key (one per page). */
   readonly storageKey = input.required<string>();
-  readonly defaultMs = input(30_000);
+  readonly defaultMs = input(DEFAULT_REFRESH_MS);
   /** When the page last finished loading (success or failure). */
   readonly lastUpdated = input<Date | null>(null);
   readonly loading = input(false);
@@ -31,8 +23,8 @@ export class AutoRefresh implements OnInit {
   readonly paused = input(false);
   readonly refresh = output<void>();
 
-  protected readonly options = OPTIONS;
-  protected readonly intervalMs = signal(30_000);
+  protected readonly options = REFRESH_OPTIONS;
+  protected readonly intervalMs = signal(DEFAULT_REFRESH_MS);
   private readonly now = signal(Date.now());
   private readonly lastFired = signal(0);
 
@@ -48,16 +40,16 @@ export class AutoRefresh implements OnInit {
     const at = updated ? `Updated ${pad(updated.getHours())}:${pad(updated.getMinutes())}:${pad(updated.getSeconds())}` : 'Not loaded yet';
     if (this.intervalMs() === 0) return at;
     if (this.paused()) return `${at} · paused`;
-    const secs = Math.max(0, Math.ceil((this.dueAt() - this.now()) / 1000));
+    const secs = Math.max(0, Math.ceil((this.dueAt() - this.now()) / SECOND_MS));
     return `${at} · next in ${secs >= 60 ? `${Math.floor(secs / 60)}m ${pad(secs % 60)}s` : `${secs}s`}`;
   });
 
   protected readonly title = computed(() =>
-    this.intervalMs() === 0 ? 'Auto-refresh is off' : `Refreshes automatically every ${this.intervalMs() / 1000} seconds`,
+    this.intervalMs() === 0 ? 'Auto-refresh is off' : `Refreshes automatically every ${this.intervalMs() / SECOND_MS} seconds`,
   );
 
   constructor() {
-    const timer = setInterval(() => this.tick(), 1000);
+    const timer = setInterval(() => this.tick(), CLOCK_TICK_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
@@ -65,7 +57,7 @@ export class AutoRefresh implements OnInit {
     let ms = this.defaultMs();
     try {
       const saved = localStorage.getItem(this.key());
-      if (saved !== null && OPTIONS.some((o) => o.ms === Number(saved))) ms = Number(saved);
+      if (saved !== null && REFRESH_OPTIONS.some((o) => o.ms === Number(saved))) ms = Number(saved);
     } catch {
       /* storage unavailable */
     }
@@ -94,6 +86,6 @@ export class AutoRefresh implements OnInit {
   }
 
   private key(): string {
-    return `nay-monitor.refresh.${this.storageKey()}`;
+    return `${STORAGE_KEYS.autoRefreshPrefix}${this.storageKey()}`;
   }
 }

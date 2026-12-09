@@ -3,11 +3,10 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { ActivityEvent, MODULE_NAMES, Summary } from '../../models';
+import { ActivityEvent, Summary } from '../../models';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe, CompactPipe } from '../../shared/format';
-
-const ORDER_KEY = 'nay-monitor.dashboard.order';
+import { DASHBOARD_SCAN_RECHECK_MS, MODULE_NAMES, PAGE_REFRESH, STORAGE_KEYS } from '../../constants';
 
 @Component({
   selector: 'app-dashboard',
@@ -16,6 +15,7 @@ const ORDER_KEY = 'nay-monitor.dashboard.order';
   styleUrl: './dashboard.scss',
 })
 export class Dashboard {
+  protected readonly autoRefresh = PAGE_REFRESH.dashboard;
   protected readonly ctx = inject(ContextService);
   private readonly api = inject(ApiService);
   protected readonly summary = signal<Summary | null>(null);
@@ -44,7 +44,7 @@ export class Dashboard {
   protected setOrder(order: 'newest' | 'oldest'): void {
     this.order.set(order);
     try {
-      localStorage.setItem(ORDER_KEY, order);
+      localStorage.setItem(STORAGE_KEYS.dashboardOrder, order);
     } catch {
       /* storage unavailable */
     }
@@ -52,7 +52,7 @@ export class Dashboard {
 
   private storedOrder(): 'newest' | 'oldest' {
     try {
-      return localStorage.getItem(ORDER_KEY) === 'oldest' ? 'oldest' : 'newest';
+      return localStorage.getItem(STORAGE_KEYS.dashboardOrder) === 'oldest' ? 'oldest' : 'newest';
     } catch {
       return 'newest';
     }
@@ -72,7 +72,7 @@ export class Dashboard {
         this.updatedAt.set(new Date());
         // While the background scan for this site/season is filling in, poll quickly so the list appears.
         clearTimeout(this.scanTimer);
-        if (s.monitor.lastChangeScanRunning) this.scanTimer = setTimeout(() => this.load(true), 4000);
+        if (s.monitor.lastChangeScanRunning) this.scanTimer = setTimeout(() => this.load(true), DASHBOARD_SCAN_RECHECK_MS);
       },
       error: (err) => {
         this.error.set(errorMessage(err));

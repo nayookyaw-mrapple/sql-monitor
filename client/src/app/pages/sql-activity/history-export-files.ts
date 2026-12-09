@@ -3,6 +3,7 @@
  * actually made, so they don't add to the page's normal download size.
  */
 import { AuditEvent, SampledActivity } from '../../models';
+import { DEFAULT_EXPORT_ACCENT, DEFAULT_EXPORT_STRIPE, DOWNLOAD_URL_RELEASE_MS, EXCEL_MAX_CELL_LENGTH, EXPORT_TONES, PDF_BODY_FONT_SIZE, PDF_MARGIN, Rgb, XLSX_MIME_TYPE } from '../../constants';
 
 export interface ExportColumn<T> {
   header: string;
@@ -20,22 +21,10 @@ export type ExportTone = 'error' | 'warning' | 'ok' | 'info' | 'off';
 /** Colours of an export, as [red, green, blue]. Left out, the export is blue. */
 export interface ExportTheme {
   /** Header row and title. */
-  accent: [number, number, number];
+  accent: Rgb;
   /** Every second row. */
-  stripe: [number, number, number];
+  stripe: Rgb;
 }
-
-/** The app's own colours (Mr Apple red), for pages whose export should look like the screen. */
-export const BRAND_THEME: ExportTheme = { accent: [200, 16, 46], stripe: [251, 243, 244] };
-
-/** Fill and text colour of a toned cell: the same pairs as the labels on screen. */
-const TONES = {
-  error: { fill: [253, 236, 236], text: [155, 35, 35] },
-  warning: { fill: [255, 246, 224], text: [122, 88, 0] },
-  ok: { fill: [223, 239, 230], text: [27, 138, 75] },
-  info: { fill: [232, 240, 253], text: [29, 76, 156] },
-  off: { fill: [244, 246, 249], text: [107, 115, 133] },
-} as const;
 
 const argb = (c: readonly number[]) => 'FF' + c.map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase();
 
@@ -136,10 +125,6 @@ function durationText(ms: number | null): string {
 
 /* ---------------- Excel ---------------- */
 
-const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-/** Excel refuses cells longer than this. */
-const MAX_CELL = 32_767;
-
 export async function buildExcel<T>(rows: T[], columns: ExportColumn<T>[], info: ExportInfo): Promise<Blob> {
   // ExcelJS is a CommonJS package: depending on the bundler its API is on the module or on its default export.
   const mod = (await import('exceljs')) as unknown as { default?: typeof import('exceljs') } & typeof import('exceljs');
@@ -154,20 +139,20 @@ export async function buildExcel<T>(rows: T[], columns: ExportColumn<T>[], info:
     const row = ws.addRow(
       columns.map((c) => {
         const v = c.value(r);
-        return typeof v === 'string' && v.length > MAX_CELL ? v.slice(0, MAX_CELL) : v;
+        return typeof v === 'string' && v.length > EXCEL_MAX_CELL_LENGTH ? v.slice(0, EXCEL_MAX_CELL_LENGTH) : v;
       }),
     );
     columns.forEach((c, i) => {
       const tone = c.tone?.(r);
       if (!tone) return;
       const cell = row.getCell(i + 1);
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(TONES[tone].fill) } };
-      cell.font = { bold: true, color: { argb: argb(TONES[tone].text) } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(EXPORT_TONES[tone].fill) } };
+      cell.font = { bold: true, color: { argb: argb(EXPORT_TONES[tone].text) } };
     });
   }
   const head = ws.getRow(1);
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: info.theme ? argb(info.theme.accent) : 'FF2F6FDE' } };
+  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(info.theme?.accent ?? DEFAULT_EXPORT_ACCENT) } };
   head.alignment = { vertical: 'middle' };
   columns.forEach((c, i) => {
     ws.getColumn(i + 1).alignment = { vertical: 'top', horizontal: c.numeric ? 'right' : 'left', wrapText: !!info.theme && c.width >= 50 };
@@ -186,7 +171,7 @@ export async function buildExcel<T>(rows: T[], columns: ExportColumn<T>[], info:
   }
 
   const buffer = await wb.xlsx.writeBuffer();
-  return new Blob([buffer], { type: XLSX_TYPE });
+  return new Blob([buffer], { type: XLSX_MIME_TYPE });
 }
 
 /* ---------------- PDF ---------------- */
@@ -201,7 +186,7 @@ export async function buildPdf<T>(rows: T[], columns: ExportColumn<T>[], info: E
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4', compress: true });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const margin = 28;
+  const margin = PDF_MARGIN;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
@@ -233,17 +218,17 @@ export async function buildPdf<T>(rows: T[], columns: ExportColumn<T>[], info: E
     margin: { left: margin, right: margin, top: 28, bottom: 30 },
     head: [columns.map((c) => c.header)],
     body: rows.map((r) => columns.map((c) => pdfSafe(String(c.value(r) ?? '')))),
-    styles: { font: 'helvetica', fontSize: 7, cellPadding: 3, overflow: 'linebreak', valign: 'top' },
-    headStyles: { fillColor: info.theme?.accent ?? [47, 111, 222], textColor: 255, fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: info.theme?.stripe ?? [246, 248, 251] },
+    styles: { font: 'helvetica', fontSize: PDF_BODY_FONT_SIZE, cellPadding: 3, overflow: 'linebreak', valign: 'top' },
+    headStyles: { fillColor: [...(info.theme?.accent ?? DEFAULT_EXPORT_ACCENT)], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [...(info.theme?.stripe ?? DEFAULT_EXPORT_STRIPE)] },
     columnStyles: Object.fromEntries(columns.map((c, i) => [i, { cellWidth: (usable * c.width) / totalShare, halign: c.numeric ? 'right' : 'left' }])),
     rowPageBreak: 'avoid',
     didParseCell: (cell) => {
       if (cell.section !== 'body') return;
       const tone = columns[cell.column.index]?.tone?.(rows[cell.row.index]);
       if (!tone) return;
-      cell.cell.styles.fillColor = [...TONES[tone].fill];
-      cell.cell.styles.textColor = [...TONES[tone].text];
+      cell.cell.styles.fillColor = [...EXPORT_TONES[tone].fill];
+      cell.cell.styles.textColor = [...EXPORT_TONES[tone].text];
       cell.cell.styles.fontStyle = 'bold';
     },
   });
@@ -268,5 +253,5 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_RELEASE_MS);
 }

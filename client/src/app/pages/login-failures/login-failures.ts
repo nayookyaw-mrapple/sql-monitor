@@ -6,17 +6,11 @@ import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe } from '../../shared/format';
 import { Pager } from '../../shared/pager';
 import { ExportData, HistoryExport } from '../sql-activity/history-export';
-import { BRAND_THEME, ExportInfo } from '../sql-activity/history-export-files';
+import { ExportInfo } from '../sql-activity/history-export-files';
 import { CAUSES_EXCEL, CAUSES_PDF, LOG_EXCEL, LOG_PDF } from './login-failures-export';
+import { BRAND_THEME, DEFAULT_PAGE_SIZE, LOGIN_FAILURE_DAY_CHOICES, LOGIN_FAILURE_DEFAULT_DAYS, PAGE_REFRESH, PAGE_SIZES, STORAGE_KEYS } from '../../constants';
 
 type Tab = 'causes' | 'log';
-
-const DAYS_KEY = 'nay-monitor.login-failures.days';
-const DAY_CHOICES = [
-  { days: 1, label: '24 h' },
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-];
 
 @Component({
   selector: 'app-login-failures',
@@ -25,9 +19,11 @@ const DAY_CHOICES = [
   styleUrl: './login-failures.scss',
 })
 export class LoginFailuresPage {
+  protected readonly autoRefresh = PAGE_REFRESH.loginFailures;
+  protected readonly pageSizes = PAGE_SIZES.standard;
   private readonly api = inject(ApiService);
 
-  protected readonly dayChoices = DAY_CHOICES;
+  protected readonly dayChoices = LOGIN_FAILURE_DAY_CHOICES;
   protected readonly data = signal<LoginFailures | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -38,11 +34,11 @@ export class LoginFailuresPage {
   protected readonly server = signal('');
   protected readonly search = signal('');
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(50);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   /** Set while the export dialog is open: the rows and filters as they were when it was opened. */
   protected readonly exporting = signal<{ data: ExportData; info: ExportInfo } | null>(null);
 
-  protected readonly rangeLabel = computed(() => DAY_CHOICES.find((c) => c.days === this.days())?.label ?? `${this.days()} days`);
+  protected readonly rangeLabel = computed(() => LOGIN_FAILURE_DAY_CHOICES.find((c) => c.days === this.days())?.label ?? `${this.days()} days`);
   protected readonly unavailable = computed(() => (this.data()?.servers ?? []).filter((s) => !s.available));
   protected readonly latest = computed(() => this.data()?.groups[0] ?? null);
   protected readonly logins = computed(() => [...new Set((this.data()?.groups ?? []).map((g) => g.login ?? '(not given)'))].sort());
@@ -141,7 +137,7 @@ export class LoginFailuresPage {
     this.page.set(1);
     this.data.set(null);
     try {
-      localStorage.setItem(DAYS_KEY, String(days));
+      localStorage.setItem(STORAGE_KEYS.loginFailureDays, String(days));
     } catch {
       /* storage unavailable */
     }
@@ -158,10 +154,10 @@ export class LoginFailuresPage {
 
   private storedDays(): number {
     try {
-      const v = Number(localStorage.getItem(DAYS_KEY));
-      return DAY_CHOICES.some((c) => c.days === v) ? v : 7;
+      const v = Number(localStorage.getItem(STORAGE_KEYS.loginFailureDays));
+      return LOGIN_FAILURE_DAY_CHOICES.some((c) => c.days === v) ? v : LOGIN_FAILURE_DEFAULT_DAYS;
     } catch {
-      return 7;
+      return LOGIN_FAILURE_DEFAULT_DAYS;
     }
   }
 }

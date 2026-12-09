@@ -13,7 +13,7 @@
           <option value="db" [selected]="scope() === 'db'">This database: {{ ctx.target()?.database }}</option>
           <option value="server" [selected]="scope() === 'server'">Whole server: {{ ctx.target()?.server }}</option>
         </select>
-        <app-auto-refresh storageKey="sql-activity" [defaultMs]="10000" [lastUpdated]="updatedAt()" [loading]="loading()" [paused]="!!selected()" (refresh)="load(true)" />
+        <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [lastUpdated]="updatedAt()" [loading]="loading()" [paused]="!!selected()" (refresh)="load(true)" />
       </div>
     </div>
 
@@ -326,7 +326,7 @@
             [page]="dlPage()"
             [pageSize]="dlPageSize()"
             [total]="dlFiltered().length"
-            [sizes]="[25, 50, 100]"
+            [sizes]="deadlockPageSizes"
             (pageChange)="dlPage.set($event)"
             (pageSizeChange)="dlPageSize.set($event); dlPage.set(1)"
           />

@@ -13,8 +13,8 @@
       }
     </select>
     <app-auto-refresh
-      storageKey="latest-changes"
-      [defaultMs]="15000"
+      [storageKey]="autoRefresh.key"
+      [defaultMs]="autoRefresh.ms"
       [lastUpdated]="updatedAt()"
       [loading]="loading()"
       (refresh)="load()"
@@ -126,7 +126,7 @@
     [page]="page()"
     [pageSize]="pageSize()"
     [total]="shown().length"
-    [sizes]="[25, 50, 100]"
+    [sizes]="pageSizes"
     (pageChange)="page.set($event)"
     (pageSizeChange)="pageSize.set($event); page.set(1)"
   />

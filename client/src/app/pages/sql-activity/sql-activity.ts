@@ -7,6 +7,7 @@ import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe, duration, parseDbDate } from '../../shared/format';
 import { Pager } from '../../shared/pager';
 import { SqlHistory } from './sql-history';
+import { COPIED_FEEDBACK_MS, DEADLOCK_PAGE_SIZE, HOUR_MS, PAGE_REFRESH, PAGE_SIZES, STORAGE_KEYS } from '../../constants';
 
 type Tab = 'running' | 'locks' | 'deadlocks' | 'procs' | 'history' | 'audit';
 
@@ -15,9 +16,6 @@ type Selected =
   | { kind: 'blocker'; row: BlockingSession }
   | { kind: 'tx'; row: OpenTransaction }
   | { kind: 'deadlock'; row: Deadlock };
-
-const SCOPE_KEY = 'nay-monitor.sql-scope';
-const TAB_KEY = 'nay-monitor.sql-tab';
 
 function bytes(n: number | null | undefined): string {
   if (!n) return '0';
@@ -34,11 +32,13 @@ function bytes(n: number | null | undefined): string {
   styleUrl: './sql-activity.scss',
 })
 export class SqlActivity {
+  protected readonly autoRefresh = PAGE_REFRESH.sqlActivity;
+  protected readonly deadlockPageSizes = PAGE_SIZES.short;
   private readonly api = inject(ApiService);
   protected readonly ctx = inject(ContextService);
 
-  protected readonly scope = signal<SqlScope>(this.readStored(SCOPE_KEY) === 'server' ? 'server' : 'db');
-  protected readonly tab = signal<Tab>((['running', 'locks', 'deadlocks', 'procs', 'history', 'audit'] as Tab[]).find((t) => t === this.readStored(TAB_KEY)) ?? 'history');
+  protected readonly scope = signal<SqlScope>(this.readStored(STORAGE_KEYS.sqlScope) === 'server' ? 'server' : 'db');
+  protected readonly tab = signal<Tab>((['running', 'locks', 'deadlocks', 'procs', 'history', 'audit'] as Tab[]).find((t) => t === this.readStored(STORAGE_KEYS.sqlTab)) ?? 'history');
   protected readonly background = signal(false);
 
   protected readonly live = signal<SqlLive | null>(null);
@@ -55,7 +55,7 @@ export class SqlActivity {
   /** The deadlocks guide panel (what victim, winner and the columns mean) is open. */
   protected readonly dlGuide = signal(false);
   protected readonly dlPage = signal(1);
-  protected readonly dlPageSize = signal(25);
+  protected readonly dlPageSize = signal(DEADLOCK_PAGE_SIZE);
 
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -119,13 +119,13 @@ export class SqlActivity {
 
   setScope(s: SqlScope): void {
     this.scope.set(s);
-    this.store(SCOPE_KEY, s);
+    this.store(STORAGE_KEYS.sqlScope, s);
   }
 
   setTab(t: Tab): void {
     if (t === this.tab()) return;
     this.tab.set(t);
-    this.store(TAB_KEY, t);
+    this.store(STORAGE_KEYS.sqlTab, t);
     if (t === 'locks') this.loadLocks();
     if (t === 'procs' && !this.procs().length) this.loadProcs();
     if (t === 'deadlocks' && !this.deadlocksLoaded()) this.loadDeadlocks(false);
@@ -252,14 +252,14 @@ export class SqlActivity {
     try {
       await navigator.clipboard.writeText(text);
       this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 1500);
+      setTimeout(() => this.copied.set(false), COPIED_FEEDBACK_MS);
     } catch {
       /* clipboard blocked */
     }
   }
 
   private countDeadlocksSince(hours: number): number {
-    const since = Date.now() - hours * 3_600_000;
+    const since = Date.now() - hours * HOUR_MS;
     return this.deadlockRows().filter((d) => (parseDbDate(d.at)?.getTime() ?? 0) >= since).length;
   }
 

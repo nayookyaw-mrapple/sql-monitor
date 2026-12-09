@@ -1,16 +1,5 @@
 import { Component, computed, effect, input, output, signal } from '@angular/core';
-
-export type RangeKey = '24h' | '7d' | '30d' | 'all' | 'custom';
-
-export const DEFAULT_RANGE: RangeKey = '7d';
-
-const PRESETS: { key: RangeKey; label: string; hours?: number }[] = [
-  { key: '24h', label: '24 h', hours: 24 },
-  { key: '7d', label: '7 days', hours: 24 * 7 },
-  { key: '30d', label: '30 days', hours: 24 * 30 },
-  { key: 'all', label: 'All time' },
-  { key: 'custom', label: 'Custom…' },
-];
+import { CUSTOM_RANGE_DEFAULT_DAYS, DAY_MS, DEFAULT_RANGE, HOUR_MS, RANGE_PRESETS, RangeKey } from '../constants';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -20,7 +9,7 @@ export function localInput(d: Date): string {
 }
 
 export function normalizeRange(v: string | null | undefined): RangeKey {
-  return PRESETS.some((p) => p.key === v) ? (v as RangeKey) : DEFAULT_RANGE;
+  return RANGE_PRESETS.some((p) => p.key === v) ? (v as RangeKey) : DEFAULT_RANGE;
 }
 
 /**
@@ -29,9 +18,9 @@ export function normalizeRange(v: string | null | undefined): RangeKey {
  */
 export function resolveRange(range: RangeKey, from?: string | null, to?: string | null): { from?: string; to?: string } {
   if (range === 'custom') return { from: from || undefined, to: to || undefined };
-  const hours = PRESETS.find((p) => p.key === range)?.hours;
+  const hours = RANGE_PRESETS.find((p) => p.key === range)?.hours;
   if (!hours) return {};
-  return { from: localInput(new Date(Date.now() - hours * 3600_000)) };
+  return { from: localInput(new Date(Date.now() - hours * HOUR_MS)) };
 }
 
 export interface RangeChange {
@@ -55,7 +44,7 @@ export class DateRange {
   readonly to = input<string | null | undefined>(null);
   readonly rangeChange = output<RangeChange>();
 
-  protected readonly presets = PRESETS;
+  protected readonly presets = RANGE_PRESETS;
   protected readonly draftFrom = signal('');
   protected readonly draftTo = signal('');
 
@@ -86,7 +75,7 @@ export class DateRange {
     if (key === 'custom') {
       // Start the custom range from the window currently shown, so the user only has to adjust it.
       if (!this.draftFrom() && !this.draftTo()) {
-        this.draftFrom.set(resolveRange(this.range()).from ?? localInput(new Date(Date.now() - 7 * 86400_000)));
+        this.draftFrom.set(resolveRange(this.range()).from ?? localInput(new Date(Date.now() - CUSTOM_RANGE_DEFAULT_DAYS * DAY_MS)));
         this.draftTo.set(localInput(new Date()));
       }
       if (this.range() !== 'custom') this.rangeChange.emit({ range: 'custom', from: this.draftFrom() || null, to: this.draftTo() || null });

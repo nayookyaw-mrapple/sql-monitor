@@ -3,11 +3,12 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
 import { AuditEvent, HistoryQuery, HistoryStatus, SampledActivity, SqlScope } from '../../models';
-import { DateRange, RangeChange, RangeKey, resolveRange } from '../../shared/date-range';
+import { DateRange, RangeChange, resolveRange } from '../../shared/date-range';
 import { AgoPipe, actionClass, duration } from '../../shared/format';
 import { Pager } from '../../shared/pager';
 import { HistoryExport } from './history-export';
 import { ExportInfo } from './history-export-files';
+import { COPIED_FEEDBACK_MS, DEFAULT_PAGE_SIZE, DEFAULT_SAMPLER_INTERVAL_MS, PAGE_SIZES, RangeKey, SEARCH_DEBOUNCE_MS, SECOND_MS } from '../../constants';
 
 export type HistoryKind = 'sampled' | 'audit';
 
@@ -25,6 +26,7 @@ type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row
   styleUrl: './sql-history.scss',
 })
 export class SqlHistory {
+  protected readonly pageSizes = PAGE_SIZES.standard;
   private readonly api = inject(ApiService);
   protected readonly ctx = inject(ContextService);
 
@@ -64,7 +66,7 @@ export class SqlHistory {
     return { login: c.startsWith('only:') ? c.slice(5) : undefined, notLogin: c.startsWith('not:') ? c.slice(4) : undefined };
   });
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(50);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   private readonly tick = signal(0);
 
   protected readonly actions = computed(() =>
@@ -200,7 +202,7 @@ export class SqlHistory {
     const now = new Date();
     const p = (n: number) => String(n).padStart(2, '0');
     const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
-    const seconds = (this.status()?.sampler.intervalMs ?? 5000) / 1000;
+    const seconds = (this.status()?.sampler.intervalMs ?? DEFAULT_SAMPLER_INTERVAL_MS) / SECOND_MS;
     this.exporting.set({
       query,
       info: {
@@ -230,7 +232,7 @@ export class SqlHistory {
     this.searchTimer = setTimeout(() => {
       this.search.set(v);
       this.page.set(1);
-    }, 350);
+    }, SEARCH_DEBOUNCE_MS);
   }
 
   /** "Except X" only makes sense among the domain users, so it also switches the login type to Users. */
@@ -246,7 +248,7 @@ export class SqlHistory {
     this.whoTimer = setTimeout(() => {
       this.who.set(v);
       this.page.set(1);
-    }, 350);
+    }, SEARCH_DEBOUNCE_MS);
   }
 
   objectLabel(r: AuditEvent): string {
@@ -266,7 +268,7 @@ export class SqlHistory {
     try {
       await navigator.clipboard.writeText(text);
       this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 1500);
+      setTimeout(() => this.copied.set(false), COPIED_FEEDBACK_MS);
     } catch {
       /* clipboard blocked */
     }

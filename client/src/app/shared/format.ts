@@ -62,14 +62,6 @@ export function actionClass(action: string | null | undefined): string {
   return 'tag-other';
 }
 
-export const RLS_LABEL: Record<string, string> = {
-  none: '',
-  site: 'Site',
-  season: 'Season',
-  season_site: 'Season + Site',
-  other: 'Filtered',
-};
-
 /** "850 ms", "12.4 s", "3 min 05 s", "2 h 14 min". */
 export function duration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || Number.isNaN(ms)) return '—';

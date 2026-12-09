@@ -8,7 +8,7 @@
   </div>
   <div class="toolbar">
     <input type="search" placeholder="Filter by table…" [value]="filter()" (input)="filter.set($any($event.target).value); page.set(1)" />
-    <app-auto-refresh storageKey="activity" [defaultMs]="10000" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load()" />
+    <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load()" />
   </div>
 </div>
 
@@ -55,7 +55,7 @@
     [page]="page()"
     [pageSize]="pageSize()"
     [total]="filtered().length"
-    [sizes]="[25, 50, 100, 200]"
+    [sizes]="pageSizes"
     (pageChange)="page.set($event)"
     (pageSizeChange)="pageSize.set($event); page.set(1)"
   />

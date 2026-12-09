@@ -3,9 +3,10 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { MODULE_NAMES, TableSummary } from '../../models';
-import { AgoPipe, CompactPipe, RLS_LABEL } from '../../shared/format';
+import { TableSummary } from '../../models';
+import { AgoPipe, CompactPipe } from '../../shared/format';
 import { Pager } from '../../shared/pager';
+import { DEFAULT_PAGE_SIZE, MODULE_NAMES, PAGE_SIZES, RLS_LABEL } from '../../constants';
 
 type SortKey = 'name' | 'rowCount' | 'lastChange' | 'module';
 
@@ -16,6 +17,7 @@ type SortKey = 'name' | 'rowCount' | 'lastChange' | 'module';
   styleUrl: './tables.scss',
 })
 export class Tables {
+  protected readonly pageSizes = PAGE_SIZES.tables;
   /** Route param from /modules/:module (bound via withComponentInputBinding). */
   readonly module = input<string | undefined>();
 
@@ -32,7 +34,7 @@ export class Tables {
   protected readonly sort = signal<SortKey>('name');
   protected readonly dir = signal<1 | -1>(1);
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(50);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
 
   protected readonly filtered = computed(() => {
     const s = this.search().trim().toLowerCase();

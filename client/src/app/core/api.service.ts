@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ActivityEvent, AgentJobDetail, AgentJobs,AuditEvent, HistoryPage, HistoryQuery, HistoryStatus, SampledActivity, Deadlock, LockRow, ProcStat, ProcUsageResult,SqlLive, SqlScope, ErrorSourceStatus, ErrorsPage, ErrorsQuery, LatestChangeRow, LoginFailures, RecurringError, MonitorStatus, RowsPage, RowsQuery, Summary, TableDetail, TableSummary } from '../models';
+import { ACTIVITY_LIMIT, LATEST_CHANGES_LIMIT } from '../constants';
 
 function params(obj: object): HttpParams {
   let p = new HttpParams();
@@ -35,7 +36,7 @@ export class ApiService {
     return this.http.get<RowsPage>(`/api/tables/${encodeURIComponent(name)}/rows`, { params: params(query) });
   }
 
-  activity(limit = 300): Observable<{ monitor: MonitorStatus; events: ActivityEvent[] }> {
+  activity(limit = ACTIVITY_LIMIT): Observable<{ monitor: MonitorStatus; events: ActivityEvent[] }> {
     return this.http.get<{ monitor: MonitorStatus; events: ActivityEvent[] }>('/api/activity', { params: params({ limit }) });
   }
 
@@ -119,7 +120,7 @@ export class ApiService {
   }
 
   latestChanges(
-    limit = 200,
+    limit = LATEST_CHANGES_LIMIT,
     module?: string,
     range: { from?: string; to?: string } = {},
     filter: { action?: string; user?: string; table?: string } = {},

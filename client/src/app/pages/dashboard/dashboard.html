@@ -6,7 +6,7 @@
       <strong>{{ ctx.scopeLabel() }}</strong>
     </p>
   </div>
-  <app-auto-refresh storageKey="dashboard" [defaultMs]="30000" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load()" />
+  <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load()" />
 </div>
 
 @if (error(); as e) {

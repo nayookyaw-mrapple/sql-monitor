@@ -6,9 +6,10 @@ import { Subject, catchError, filter, map, of, switchMap, takeUntil, tap } from 
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
 import { RowsPage, RowsQuery, TableDetail } from '../../models';
-import { CellPipe, CompactPipe, RLS_LABEL, actionClass } from '../../shared/format';
+import { CellPipe, CompactPipe, actionClass } from '../../shared/format';
 import { DateRange, RangeChange, normalizeRange, resolveRange } from '../../shared/date-range';
 import { Pager } from '../../shared/pager';
+import { CLOCK_TICK_MS, RLS_LABEL, SECOND_MS } from '../../constants';
 
 @Component({
   selector: 'app-table-viewer',
@@ -117,7 +118,7 @@ export class TableViewer {
           this.elapsed.set(0);
           stopTimer();
           const started = Date.now();
-          this.timer = setInterval(() => this.elapsed.set(Math.round((Date.now() - started) / 1000)), 1000);
+          this.timer = setInterval(() => this.elapsed.set(Math.round((Date.now() - started) / SECOND_MS)), CLOCK_TICK_MS);
         }),
         switchMap((q) =>
           this.api.rows(q.name, q.q).pipe(

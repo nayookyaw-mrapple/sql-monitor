@@ -6,6 +6,7 @@ import { ActivityEvent, MonitorStatus } from '../../models';
 import { AgoPipe } from '../../shared/format';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { Pager } from '../../shared/pager';
+import { DEFAULT_PAGE_SIZE, PAGE_REFRESH, PAGE_SIZES } from '../../constants';
 
 @Component({
   selector: 'app-activity',
@@ -14,6 +15,8 @@ import { Pager } from '../../shared/pager';
   styleUrl: './activity.scss',
 })
 export class Activity {
+  protected readonly autoRefresh = PAGE_REFRESH.activity;
+  protected readonly pageSizes = PAGE_SIZES.standard;
   private readonly api = inject(ApiService);
   protected readonly events = signal<ActivityEvent[]>([]);
   protected readonly monitor = signal<MonitorStatus | null>(null);
@@ -22,7 +25,7 @@ export class Activity {
   protected readonly loading = signal(false);
   protected readonly filter = signal('');
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(50);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
 
   protected readonly filtered = computed(() => {
     const f = this.filter().trim().toLowerCase();

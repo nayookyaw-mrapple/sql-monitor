@@ -7,12 +7,11 @@ import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe } from '../../shared/format';
 import { Pager } from '../../shared/pager';
 import { ExportData, HistoryExport } from '../sql-activity/history-export';
-import { BRAND_THEME, ExportInfo } from '../sql-activity/history-export-files';
+import { ExportInfo } from '../sql-activity/history-export-files';
 import { PROCS_EXCEL, PROCS_PDF } from './procedures-export';
+import { BRAND_THEME, DEFAULT_PAGE_SIZE, PAGE_REFRESH, PAGE_SIZES, STORAGE_KEYS } from '../../constants';
 
 type View = 'latest' | 'least' | 'never';
-
-const VIEW_KEY = 'nay-monitor.procedures.view';
 
 @Component({
   selector: 'app-procedures',
@@ -21,6 +20,8 @@ const VIEW_KEY = 'nay-monitor.procedures.view';
   styleUrl: './procedures.scss',
 })
 export class Procedures {
+  protected readonly autoRefresh = PAGE_REFRESH.procedures;
+  protected readonly pageSizes = PAGE_SIZES.standard;
   private readonly api = inject(ApiService);
   protected readonly ctx = inject(ContextService);
 
@@ -32,7 +33,7 @@ export class Procedures {
   protected readonly search = signal('');
   protected readonly view = signal<View>(this.storedView());
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(50);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   /** Set while the export dialog is open: the procedures and filters as they were when it was opened. */
   protected readonly exporting = signal<{ data: ExportData; info: ExportInfo } | null>(null);
 
@@ -139,7 +140,7 @@ export class Procedures {
     this.view.set(v);
     this.page.set(1);
     try {
-      localStorage.setItem(VIEW_KEY, v);
+      localStorage.setItem(STORAGE_KEYS.procedureView, v);
     } catch {
       /* storage unavailable */
     }
@@ -147,7 +148,7 @@ export class Procedures {
 
   private storedView(): View {
     try {
-      const v = localStorage.getItem(VIEW_KEY);
+      const v = localStorage.getItem(STORAGE_KEYS.procedureView);
       return v === 'least' || v === 'never' ? v : 'latest';
     } catch {
       return 'latest';

@@ -2,8 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ContextOptions, TargetInfo, TargetsResponse } from '../models';
-
-const STORAGE_KEY = 'nay-monitor.context';
+import { STORAGE_KEYS } from '../constants';
 
 interface Saved {
   target?: string;
@@ -112,7 +111,7 @@ export class ContextService {
       const saved = this.readSaved();
       saved.target = id;
       saved.perTarget = { ...(saved.perTarget ?? {}), [id]: { siteId: this.siteId()!, season: this.season()! } };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      localStorage.setItem(STORAGE_KEYS.context, JSON.stringify(saved));
     } catch {
       /* storage unavailable — selection just won't persist */
     }
@@ -120,7 +119,7 @@ export class ContextService {
 
   private readSaved(): Saved {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEYS.context);
       const v = raw ? JSON.parse(raw) : {};
       return typeof v === 'object' && v ? v : {};
     } catch {
