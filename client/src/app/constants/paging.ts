@@ -16,9 +16,9 @@ export const PAGE_SIZES = {
 export const LATEST_CHANGES_PER_TABLE = 25;
 /** SQL activity: deadlocks per page. */
 export const DEADLOCK_PAGE_SIZE = 25;
-/** App bars shown in the history bar chart before "Show all". */
-export const APP_BARS_SHOWN = 10;
-/** App cards shown above the history list before "Show all". */
-export const APP_CARDS_SHOWN = 6;
+/** Breakdown (By app, By login): bars shown before "Show all". */
+export const BREAKDOWN_BARS_SHOWN = 9;
+/** Breakdown (By app, By login): cards shown before "Show all". */
+export const BREAKDOWN_CARDS_SHOWN = 8;
 /** SQL Agent jobs: runs shown in the detail panel before "show all". */
 export const JOB_RUNS_SHOWN = 15;

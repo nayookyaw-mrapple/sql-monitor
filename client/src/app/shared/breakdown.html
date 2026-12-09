@@ -1,0 +1,78 @@
+@if (items().length > 0) {
+  <section class="card breakdown">
+    <div class="card-head">
+      <strong>{{ heading() }}</strong>
+      <span class="muted small">
+        {{ items().length | number }} {{ items().length === 1 ? noun()[0] : noun()[1] }} · {{ sum() | number }} {{ unit() }}@if (unnamed() > 0) {<span> · {{ unnamed() | number }} with no {{ noun()[0] }} name</span>}@if (hint()) { · {{ hint() }}}
+        · click one to show only it
+      </span>
+      @if (hidden() > 0) {
+        <button type="button" class="link-btn" (click)="showAll.set(!showAll())">{{ showAll() ? 'Show fewer' : 'Show all ' + items().length }}</button>
+      }
+    </div>
+
+    <div class="cards" [class.all]="showAll()">
+      @for (a of cards(); track a.name) {
+        <button type="button" class="item-card" [class.on]="isSelected(a.name)" [attr.aria-pressed]="isSelected(a.name)" (click)="pick.emit(a.name)" [title]="title(a)">
+          <span class="item-name"><i class="key" [style.background]="color(a.name)"></i>{{ a.name }}</span>
+          <span class="item-line">
+            <span class="item-count">{{ a.value | number }}</span>
+            <span class="item-sub">{{ share(a.value) }}%@if (a.note) { · {{ a.note }}}</span>
+          </span>
+        </button>
+      }
+    </div>
+
+    <div class="charts">
+      @if (pie(); as p) {
+        <figure>
+          <figcaption class="muted small">Share of {{ unit() }}</figcaption>
+          <div class="pie-row">
+            <svg viewBox="0 0 200 200" role="img" [attr.aria-label]="'Share of ' + unit() + ' by ' + noun()[0] + ': ' + pieSummary()">
+              @for (s of p; track s.label) {
+                <path
+                  class="pie-slice"
+                  [class.clickable]="!!s.name"
+                  [class.dimmed]="selected() !== '' && !(s.name && isSelected(s.name))"
+                  [attr.d]="s.path"
+                  [style.fill]="s.color"
+                  (click)="s.name && pick.emit(s.name)"
+                >
+                  <title>{{ s.label }}: {{ s.value | number }} {{ unit() }} ({{ s.percent }}%)</title>
+                </path>
+              }
+              <text x="100" y="98" text-anchor="middle" class="pie-total">{{ sum() | number }}</text>
+              <text x="100" y="120" text-anchor="middle" class="pie-total-label">{{ unit() }}</text>
+            </svg>
+            <ul class="pie-legend">
+              @for (s of p; track s.label) {
+                <li>
+                  <button type="button" [disabled]="!s.name" [class.on]="!!s.name && isSelected(s.name)" (click)="s.name && pick.emit(s.name)" [title]="s.name ? 'Show only ' + s.name : s.label">
+                    <i class="key" [style.background]="s.color"></i>
+                    <span class="legend-name">{{ s.label }}</span>
+                    <span class="legend-value">{{ s.percent }}%</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </div>
+        </figure>
+      }
+
+      <figure>
+        <figcaption class="muted small">
+          {{ unit().charAt(0).toUpperCase() + unit().slice(1) }} per {{ noun()[0] }}{{ bars().length < items().length ? ', largest ' + bars().length + ' of ' + items().length : '' }}
+        </figcaption>
+        <div class="bars" [class.scroll]="showAll()">
+          @for (b of bars(); track b.name) {
+            <button type="button" class="bar-row" [class.on]="isSelected(b.name)" (click)="pick.emit(b.name)" [title]="title(b)">
+              <span class="bar-name">{{ b.name }}</span>
+              <span class="bar-track"><span class="bar-fill" [style.width.%]="b.width" [style.background]="color(b.name)"></span></span>
+              <span class="bar-value">{{ b.value | number }}</span>
+            </button>
+          }
+        </div>
+      </figure>
+    </div>
+  </section>
+}

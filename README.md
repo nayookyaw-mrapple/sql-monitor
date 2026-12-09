@@ -210,6 +210,11 @@ Log lines export every page, up to the newest 1,000 lines the server sends. Code
 `client/src/app/pages/login-failures/login-failures-export.ts` (columns) and the shared
 `client/src/app/pages/sql-activity/history-export-files.ts` (file building).
 
+**By login.** Above the filters: failed logins per login as cards, a donut and a bar chart, for the period, server
+and search chosen. Click a card, slice or bar to list only that login (both tabs and the export follow); click it
+again, or the "Login: … ✕" button, to clear. It is the same component as "By app" on SQL activity
+(`client/src/app/shared/breakdown.*`): the eight largest get a colour each, the rest are grey and one "Other" slice.
+
 ## SQL Agent jobs page
 
 Every SQL Server Agent job on the selected database's server (`/agent-jobs`), searchable, with tiles for failed /
@@ -320,7 +325,7 @@ SQL Monitor writes to; nothing is written to SQL Server. Rows are deleted after 
   visible while one is picked. The eight busiest apps each get a colour and keep it while they stay among the
   eight; the rest are grey and form one "Other" slice, because more colours than that cannot be told apart.
   "Show all" lists every app as a card and a bar. "Seen N×" counts a repeated quick query once for every time it
-  was seen, where the list folds it into one row. Colours: `client/src/app/constants/charts.ts`;
+  was seen, where the list folds it into one row. Component: `client/src/app/shared/breakdown.*`; colours: `client/src/app/constants/charts.ts`;
   data: `api/history/{kind}/app-counts`.
 - **Which servers:** `HISTORY_SERVERS` in `server/.env` (comma-separated, each also in `DB_SERVERS`). Empty = off.
   To add a server later, add its name and restart.

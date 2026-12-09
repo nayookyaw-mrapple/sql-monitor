@@ -43,6 +43,16 @@
   </div>
 </div>
 
+<app-breakdown
+  heading="By login"
+  [noun]="['login', 'logins']"
+  unit="failed logins"
+  [items]="byLogin()"
+  hint="follows the period, server and search below"
+  [selected]="login()"
+  (pick)="toggleLogin($event)"
+/>
+
 <div class="sub-toolbar">
   <div class="seg" role="group" aria-label="Period">
     @for (c of dayChoices; track c.days) {
@@ -69,6 +79,9 @@
     [disabled]="exportCount() === 0"
     title="Export what this tab shows, with the server and search filters, to Excel or PDF, with a preview first"
   >Export…</button>
+  @if (login()) {
+    <button type="button" class="btn" (click)="toggleLogin(login())" title="Show every login again">Login: {{ login() }} ✕</button>
+  }
 </div>
 
 <div class="tabs">

@@ -9,3 +9,6 @@ export const LOGIN_FAILURE_DAY_CHOICES = [
 
 /** Period shown when none was chosen before. */
 export const LOGIN_FAILURE_DEFAULT_DAYS = 7;
+
+/** Name shown for failed logins whose error log line names no login. */
+export const NO_LOGIN_NAME = '(not given)';
