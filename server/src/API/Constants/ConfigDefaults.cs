@@ -36,6 +36,15 @@ namespace API.Constants
         /// <summary>LARGE_TABLE_ROWS.</summary>
         public const int LargeTableRows = 1_000_000;
 
+        /// <summary>LOG_PATH: folder of the log files, inside the server folder unless a full path is given.</summary>
+        public const string LogPath = "logs";
+
+        /// <summary>LOG_RETENTION_DAYS: log files older than this are deleted.</summary>
+        public const int LogRetentionDays = 30;
+
+        /// <summary>LOG_RETENTION_DAYS can not be less than this.</summary>
+        public const int LogRetentionMinDays = 1;
+
         /// <summary>HISTORY_DB_PATH.</summary>
         public const string HistoryDbPath = "data/history.db";
 

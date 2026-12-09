@@ -75,6 +75,21 @@ the page. Export column lists stay beside their page (`*-export.ts`).
 paths such as `data/history.db` are resolved from the folder holding `.env`) and copy the built UI into a
 `wwwroot` folder beside it. `SQLMONITOR_ROOT` overrides the folder.
 
+## Logs
+
+The server writes its log to the console and to a text file.
+
+- **Console:** coloured by level (information, warning, error) and by kind of value. When the output is redirected
+  (a file, or the pod log in Kubernetes) no colour codes are written.
+- **Files:** one a day in `server/logs` (git-ignored), named `monitor-20261210.txt`. Each line has the full
+  date and time, the level, the class it came from and the message; an error is followed by its stack trace.
+- **Retention:** files older than 30 days are deleted when a new day's file starts.
+
+| Setting (`server/.env`) | Default | Meaning |
+|---|---|---|
+| `LOG_PATH` | `logs` | Folder of the log files: inside the server folder, or a full path. `off` = no log files. |
+| `LOG_RETENTION_DAYS` | `30` | Log files older than this are deleted. |
+
 ## Choosing the database
 
 The **Database** selector in the header is set up with two lines in `server/.env`:
@@ -320,8 +335,8 @@ visible through Agent job history and the application error tables on the Errors
 
 ### Activity history (who ran what)
 
-Two more tabs keep a history in a local SQLite file (`server/data/history.db`, git-ignored). It is the only thing
-SQL Monitor writes to; nothing is written to SQL Server. Rows are deleted after `HISTORY_RETENTION_DAYS` (30).
+Two more tabs keep a history in a local SQLite file (`server/data/history.db`, git-ignored). Apart from its own
+log files it is the only thing SQL Monitor writes to; nothing is written to SQL Server. Rows are deleted after `HISTORY_RETENTION_DAYS` (30).
 
 | Tab | Source | Complete? |
 | --- | --- | --- |
