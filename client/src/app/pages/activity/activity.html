@@ -1,0 +1,63 @@
+<div class="page-head">
+  <div>
+    <h1>Live activity</h1>
+    <p class="muted">
+      New history rows detected across <strong>all sites and seasons</strong>, from row counts polled every
+      {{ (monitor()?.pollIntervalMs ?? 15000) / 1000 }}s.
+    </p>
+  </div>
+  <div class="toolbar">
+    <input type="search" placeholder="Filter by table…" [value]="filter()" (input)="filter.set($any($event.target).value); page.set(1)" />
+    <app-auto-refresh storageKey="activity" [defaultMs]="10000" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load()" />
+  </div>
+</div>
+
+@if (error(); as e) {
+  <div class="banner error">{{ e }}</div>
+}
+@if (monitor()?.lastPollError; as pe) {
+  <div class="banner error">Last poll failed: {{ pe }}</div>
+}
+
+<section class="card flush">
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>Detected</th>
+          <th>Table</th>
+          <th>Module</th>
+          <th class="num">Rows added</th>
+          <th class="num">Total rows</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (e of pageRows(); track e.id) {
+          <tr>
+            <td class="nowrap">{{ e.detectedAt.slice(0, 19) }} <span class="muted small">· {{ e.detectedAt | ago }}</span></td>
+            <td><a [routerLink]="['/tables', e.table]">{{ e.table.replace('dbo.', '') }}</a></td>
+            <td><span class="mod-chip">{{ e.module }}</span></td>
+            <td class="num" [class.pos]="e.delta > 0" [class.neg]="e.delta < 0">{{ e.delta > 0 ? '+' : '' }}{{ e.delta | number }}</td>
+            <td class="num">{{ e.rowCount | number }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="empty">
+              No changes detected since the monitor started{{ monitor() ? ' (' + monitor()!.startedAt.slice(0, 16) + ')' : '' }}. New rows
+              show up here within {{ (monitor()?.pollIntervalMs ?? 15000) / 1000 }} seconds.
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <app-pager
+    [page]="page()"
+    [pageSize]="pageSize()"
+    [total]="filtered().length"
+    [sizes]="[25, 50, 100, 200]"
+    (pageChange)="page.set($event)"
+    (pageSizeChange)="pageSize.set($event); page.set(1)"
+  />
+</section>
+<p class="muted small">Last poll: {{ monitor()?.lastPollAt ?? '—' }}. The feed keeps the latest 1,000 events in memory on the server.</p>

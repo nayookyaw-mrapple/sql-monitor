@@ -203,11 +203,11 @@ runs and failures in the last 7 days, and the error of the step that failed. Cli
 Read from `msdb.dbo.sysjobs`, `sysjobhistory` and `sysjobsteps` (the same access as the Agent source above).
 Category, "running now" and next run also need `SELECT` on `msdb.dbo.syscategories` and `sysjobactivity`; without
 it the page still works and shows the grant script. Agent keeps a limited history (by default 100 rows per job),
-so older runs are not available. Code: `server/src/API/Services/AgentJobService.cs`, `client/src/app/pages/jobs`.
+so older runs are not available. Code: `server/src/API/Services/AgentJobService.cs`, `client/src/app/pages/agent-jobs`.
 
 **Export.** "Export…" opens the shared preview dialog (Excel or PDF) for the jobs listed, as filtered and sorted. The
 outcome cell keeps the colour of its label on screen (failed red, retrying amber, running blue, succeeded green).
-Columns: `client/src/app/pages/jobs/jobs-export.ts`.
+Columns: `client/src/app/pages/agent-jobs/agent-jobs-export.ts`.
 
 ## Procedure usage page
 

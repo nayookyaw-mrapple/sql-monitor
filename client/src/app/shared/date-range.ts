@@ -46,29 +46,8 @@ function pretty(v: string): string {
 
 @Component({
   selector: 'app-date-range',
-  template: `
-    <div class="date-range">
-      <div class="dr-presets" role="group" aria-label="Date range">
-        @for (p of presets; track p.key) {
-          <button type="button" [class.active]="range() === p.key" (click)="pick(p.key)">{{ p.label }}</button>
-        }
-      </div>
-      @if (range() === 'custom') {
-        <div class="dr-custom">
-          <label>
-            From
-            <input type="datetime-local" [value]="draftFrom()" (input)="draftFrom.set($any($event.target).value)" />
-          </label>
-          <label>
-            To
-            <input type="datetime-local" [value]="draftTo()" (input)="draftTo.set($any($event.target).value)" />
-          </label>
-          <button type="button" class="btn primary" (click)="applyCustom()" [disabled]="!draftFrom() && !draftTo()">Apply</button>
-        </div>
-      }
-      <span class="dr-summary">{{ summary() }}</span>
-    </div>
-  `,
+  templateUrl: './date-range.html',
+  styleUrl: './date-range.scss',
 })
 export class DateRange {
   readonly range = input<RangeKey>(DEFAULT_RANGE);

@@ -1,0 +1,12 @@
+<div class="auto-refresh">
+  <span class="ar-status" [class.ar-busy]="loading()" [title]="title()">
+    <span class="ar-dot" [class.on]="intervalMs() > 0" [class.busy]="loading()"></span>
+    {{ status() }}
+  </span>
+  <select [value]="intervalMs()" (change)="choose(+$any($event.target).value)" aria-label="Auto-refresh interval">
+    @for (o of options; track o.ms) {
+      <option [value]="o.ms" [selected]="o.ms === intervalMs()">{{ o.ms === 0 ? 'Auto-refresh off' : o.label }}</option>
+    }
+  </select>
+  <button type="button" class="btn" (click)="fire()" [disabled]="loading()">↻ Refresh</button>
+</div>

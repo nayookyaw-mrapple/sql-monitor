@@ -4,44 +4,8 @@ import { DecimalPipe } from '@angular/common';
 @Component({
   selector: 'app-pager',
   imports: [DecimalPipe],
-  template: `
-    <div class="pager">
-      <div class="pager-info">
-        @if (total() > 0) {
-          {{ first() | number }}–{{ last() | number }} of {{ estimate() ? '~' : '' }}{{ total() | number }}
-        } @else {
-          No rows
-        }
-      </div>
-      <div class="pager-size">
-        <label>
-          Rows
-          <select [value]="pageSize()" (change)="pageSizeChange.emit(+$any($event.target).value)">
-            @for (s of sizes(); track s) {
-              <option [value]="s" [selected]="s === pageSize()">{{ s }}</option>
-            }
-          </select>
-        </label>
-      </div>
-      <div class="pager-nav">
-        <button type="button" (click)="go(1)" [disabled]="page() <= 1" title="First page">«</button>
-        <button type="button" (click)="go(page() - 1)" [disabled]="page() <= 1" title="Previous page">‹</button>
-        @for (p of pages(); track $index) {
-          @if (p === 0) {
-            <span class="gap">…</span>
-          } @else {
-            <button type="button" [class.active]="p === page()" (click)="go(p)">{{ p | number }}</button>
-          }
-        }
-        <button type="button" (click)="go(page() + 1)" [disabled]="page() >= totalPages()" title="Next page">›</button>
-        <button type="button" (click)="go(totalPages())" [disabled]="page() >= totalPages()" title="Last page">»</button>
-        <span class="jump">
-          Go to
-          <input type="number" min="1" [max]="totalPages()" [value]="page()" (keydown.enter)="jump($event)" (blur)="jump($event)" />
-        </span>
-      </div>
-    </div>
-  `,
+  templateUrl: './pager.html',
+  styleUrl: './pager.scss',
 })
 export class Pager {
   readonly page = input.required<number>();

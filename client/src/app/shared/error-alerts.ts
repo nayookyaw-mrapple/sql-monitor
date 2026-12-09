@@ -50,81 +50,8 @@ function stamp(d: Date): string {
 @Component({
   selector: 'app-error-alerts',
   imports: [DecimalPipe],
-  template: `
-    <button
-      type="button"
-      class="btn alert-btn"
-      [class.has]="total() > 0"
-      [class.unseen]="unseen() > 0"
-      (click)="show()"
-      [title]="'Errors since you opened SQL Monitor at ' + sinceClock()"
-    >
-      <svg class="alert-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2.5h-15L6 16z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
-      <span>{{ total() | number }}{{ anyMore() ? '+' : '' }} new</span>
-      @if (muted()) {
-        <span class="muted small">(pop-up off)</span>
-      }
-    </button>
-
-    @if (open()) {
-      <div class="alert-backdrop" (click)="dismiss()"></div>
-      <div class="alert-modal" role="dialog" aria-modal="true" aria-labelledby="alert-title">
-        <div class="alert-head">
-          <h2 id="alert-title">
-            @if (total() === 0) {
-              No new errors
-            } @else {
-              {{ total() | number }}{{ anyMore() ? '+' : '' }} new {{ total() === 1 ? 'error' : 'errors' }}
-            }
-          </h2>
-          <button type="button" class="btn" (click)="dismiss()" aria-label="Close">✕</button>
-        </div>
-        <p class="muted">
-          Since you opened SQL Monitor at {{ sinceClock() }}. Checked every 5 seconds{{ lastCheck() ? ', last at ' + lastCheck() : '' }}.
-          @if (unseen() > 0) {
-            <strong>{{ unseen() | number }} since you last looked.</strong>
-          }
-        </p>
-
-        <div class="alert-kinds">
-          @for (k of kinds(); track k.kind) {
-            <button type="button" class="alert-kind" [class.zero]="k.count === 0" (click)="go(k.kind)" [title]="'Open ' + k.label">
-              <span class="alert-kind-count">{{ k.count | number }}{{ k.more ? '+' : '' }}</span>
-              <span class="alert-kind-label">{{ k.label }}</span>
-              <span class="muted small">{{ k.ok ? k.scope : 'Could not be checked' }}</span>
-            </button>
-          }
-        </div>
-
-        @if (items().length) {
-          <div class="alert-list">
-            @for (i of items(); track $index) {
-              <button type="button" class="alert-item" [class.fresh]="i.at > ackAt()" (click)="go(i.kind)">
-                <span class="alert-time">{{ i.at.slice(11, 19) }}</span>
-                <span class="sev" [class]="i.kind === 'login' ? 'sev-warning' : 'sev-error'">{{ kindLabel[i.kind] }}</span>
-                <span class="alert-origin">{{ i.origin }}</span>
-                <span class="alert-msg">{{ i.message }}</span>
-              </button>
-            }
-          </div>
-          @if (total() > items().length) {
-            <p class="muted small">Showing the newest {{ items().length }}. Open a page above for all of them.</p>
-          }
-        } @else {
-          <p class="alert-empty">Nothing has gone wrong since you started watching.</p>
-        }
-
-        <div class="alert-foot">
-          <label class="alert-mute" title="Keep counting in the top bar, but do not open this pop-up by itself">
-            <input type="checkbox" [checked]="muted()" (change)="setMuted($any($event.target).checked)" />
-            Do not pop up, only count
-          </label>
-          <button type="button" class="btn" (click)="restart()" title="Forget these and count from now">Start again from now</button>
-          <button type="button" class="btn primary" (click)="dismiss()">OK</button>
-        </div>
-      </div>
-    }
-  `,
+  templateUrl: './error-alerts.html',
+  styleUrl: './error-alerts.scss',
 })
 export class ErrorAlerts {
   private readonly api = inject(ApiService);

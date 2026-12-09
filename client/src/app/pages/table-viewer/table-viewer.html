@@ -1,0 +1,173 @@
+<div class="page-head">
+  <div>
+    <div class="crumbs">
+      <a routerLink="/tables">History tables</a> ›
+      @if (detail(); as d) {
+        <a [routerLink]="['/modules', d.module]">{{ d.module }}</a> ›
+      }
+    </div>
+    <h1 class="mono">{{ detail()?.name ?? name() }}</h1>
+    @if (detail(); as d) {
+      <p class="muted">
+        {{ d.columnCount }} columns · {{ d.rowCount | number }} rows across all sites ·
+        newest first by <strong>{{ d.sortColumn }}</strong>
+        @if (d.rls !== 'none') {
+          · filtered by {{ rlsLabel[d.rls] }} (<strong>{{ ctx.site()?.siteName }}</strong>, {{ ctx.season() }})
+        }
+      </p>
+    }
+  </div>
+  <div class="toolbar">
+    <button type="button" class="btn" (click)="refresh()" [disabled]="loading()">↻ Refresh</button>
+  </div>
+</div>
+
+@if (detailError(); as e) {
+  <div class="banner error">{{ e }}</div>
+}
+
+@if (detail(); as d) {
+  @if (d.isLarge) {
+    <div class="banner warn">
+      This table has {{ d.rowCount | compact }} rows and no index on {{ d.sortColumn }}, so sorting can take a while.
+      A short date range keeps it fast; "All time" may take minutes.
+    </div>
+  }
+
+  @if (d.dateColumn) {
+    <section class="card range-bar">
+      <app-date-range [range]="rangeKey()" [from]="from()" [to]="to()" (rangeChange)="setRange($event)" />
+    </section>
+  }
+
+  <section class="card filters">
+    @if (d.actionColumn) {
+      <label>
+        Action
+        <select [value]="fAction()" (change)="fAction.set($any($event.target).value)">
+          <option value="">Any</option>
+          @for (a of actions(); track a) {
+            <option [value]="a" [selected]="a === fAction()">{{ a }}</option>
+          }
+        </select>
+      </label>
+    }
+    @if (d.userColumn) {
+      <label>
+        User
+        <input type="search" placeholder="contains…" [value]="fUser()" (input)="fUser.set($any($event.target).value)" (keydown.enter)="apply()" />
+      </label>
+    }
+    <label>
+      Column
+      <select [value]="fColumn()" (change)="fColumn.set($any($event.target).value)">
+        <option value="">—</option>
+        @for (c of d.columns; track c.name) {
+          <option [value]="c.name" [selected]="c.name === fColumn()">{{ c.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Value
+      <input type="search" placeholder="e.g. record id" [value]="fValue()" (input)="fValue.set($any($event.target).value)" (keydown.enter)="apply()" />
+    </label>
+    <div class="filter-actions">
+      <button type="button" class="btn primary" (click)="apply()">Apply</button>
+      <button type="button" class="btn" (click)="clear()" [disabled]="!hasFilters()">Clear</button>
+    </div>
+  </section>
+
+  @if (error(); as e) {
+    <div class="banner error">{{ e }}</div>
+  }
+
+  <section class="card flush">
+    <div class="table-wrap tall" [class.dim]="loading()">
+      @if (loading()) {
+        <div class="overlay">
+          <div class="spinner"></div>
+          <div>Querying… {{ elapsed() }}s</div>
+          <button type="button" class="btn" (click)="cancel()">Cancel</button>
+        </div>
+      }
+      <table class="grid data">
+        <thead>
+          <tr>
+            @for (c of d.columns; track c.name) {
+              <th
+                [class.sortable]="c.sortable"
+                [class.sorted]="c.name === sortCol()"
+                (click)="c.sortable && sortBy(c.name)"
+                [title]="c.type + (c.nullable ? ', nullable' : '')"
+              >
+                {{ c.name }}
+                @if (c.name === sortCol()) {
+                  {{ sortDir() === 'desc' ? '▼' : '▲' }}
+                }
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of result()?.rows ?? []; track $index) {
+            <tr (click)="selected.set(r)" [class.selected]="selected() === r">
+              @for (c of d.columns; track c.name) {
+                <td [class.num]="isNumeric(c.type)" [title]="r[c.name] ?? ''">
+                  @if (c.name === d.actionColumn && r[c.name]) {
+                    <span class="tag" [class]="actionClass($any(r[c.name]))">{{ r[c.name] }}</span>
+                  } @else {
+                    {{ r[c.name] | cell }}
+                  }
+                </td>
+              }
+            </tr>
+          } @empty {
+            <tr>
+              <td [attr.colspan]="d.columns.length" class="empty">
+                @if (loading()) {
+                  Loading…
+                } @else {
+                  No rows for this site, season, period and filter.
+                  @if (d.dateColumn && rangeKey() !== 'all') {
+                    <button type="button" class="btn" (click)="setRange({ range: 'all', from: null, to: null })">Show all time</button>
+                  }
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (result(); as res) {
+      <app-pager
+        [page]="res.page"
+        [pageSize]="res.pageSize"
+        [total]="res.total"
+        [estimate]="res.totalIsEstimate"
+        (pageChange)="setPage($event)"
+        (pageSizeChange)="setPageSize($event)"
+      />
+    }
+  </section>
+  @if (result(); as res) {
+    <p class="muted small">Query took {{ (res.elapsedMs / 1000).toFixed(1) }}s · click a row to see all fields.</p>
+  }
+} @else if (!detailError()) {
+  <div class="loading">Loading…</div>
+}
+
+@if (selected(); as row) {
+  <div class="drawer-backdrop" (click)="selected.set(null)"></div>
+  <aside class="drawer">
+    <div class="drawer-head">
+      <h2>Row detail</h2>
+      <button type="button" class="btn" (click)="selected.set(null)">✕</button>
+    </div>
+    <dl>
+      @for (c of detail()?.columns ?? []; track c.name) {
+        <dt>{{ c.name }} <span class="muted small">{{ c.type }}</span></dt>
+        <dd [class.null]="row[c.name] === null">{{ row[c.name] === null ? 'NULL' : (row[c.name] | cell) }}</dd>
+      }
+    </dl>
+  </aside>
+}

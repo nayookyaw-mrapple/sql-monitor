@@ -1,0 +1,144 @@
+<div class="page-head">
+  <div>
+    <h1>Latest changes</h1>
+    <p class="muted">
+      Newest history rows across all tables · <strong>{{ ctx.scopeLabel() }}</strong>
+    </p>
+  </div>
+  <div class="toolbar">
+    <select [value]="module()" (change)="setModule($any($event.target).value)">
+      <option value="">All modules</option>
+      @for (m of modules; track m) {
+        <option [value]="m" [selected]="m === module()">{{ m }} · {{ moduleNames[m] ?? m }}</option>
+      }
+    </select>
+    <app-auto-refresh
+      storageKey="latest-changes"
+      [defaultMs]="15000"
+      [lastUpdated]="updatedAt()"
+      [loading]="loading()"
+      (refresh)="load()"
+    />
+  </div>
+</div>
+
+<section class="card range-bar">
+  <app-date-range [range]="rangeKey()" [from]="from()" [to]="to()" (rangeChange)="setRange($event)" />
+</section>
+
+<div class="sub-toolbar">
+  <input
+    type="search"
+    placeholder="Search table, user, details…"
+    title="Searches the rows loaded below: table, action, user and every value in Details"
+    [value]="search()"
+    (input)="search.set($any($event.target).value); page.set(1)"
+  />
+  <select [value]="action()" (change)="action.set($any($event.target).value)" aria-label="Action">
+    <option value="">All actions</option>
+    @for (a of actionOptions(); track a) {
+      <option [value]="a" [selected]="a === action()">{{ a }}</option>
+    }
+  </select>
+  <select [value]="user()" (change)="user.set($any($event.target).value)" aria-label="User" title="Show only changes made by one user">
+    <option value="" [selected]="user() === ''">All users</option>
+    @for (u of userOptions(); track u) {
+      <option [value]="u" [selected]="u === user()">{{ u }}</option>
+    }
+  </select>
+  <select [value]="table()" (change)="table.set($any($event.target).value)" aria-label="Table" title="Show only changes to one table">
+    <option value="" [selected]="table() === ''">All tables</option>
+    @for (t of tableOptions(); track t) {
+      <option [value]="t" [selected]="t === table()">{{ t }}</option>
+    }
+  </select>
+  @if (filtered()) {
+    <button type="button" class="btn" (click)="clearFilters()">Clear filters</button>
+    <span class="muted small">{{ shown().length.toLocaleString() }} rows match</span>
+  }
+</div>
+
+@if (error(); as e) {
+  <div class="banner error">{{ e }}</div>
+}
+@if (monitor()?.lastChangeScanRunning) {
+  <div class="banner info">Scanning tables for this site and season — the list fills in as it goes…</div>
+}
+
+<section class="card flush">
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Table</th>
+          <th>Action</th>
+          <th>User</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of pageRows(); track $index) {
+          <tr>
+            <td class="nowrap" [title]="r.changedAt ?? ''">
+              {{ r.changedAt | cell }}
+              <div class="muted small">{{ r.changedAt | ago }}</div>
+            </td>
+            <td>
+              <a class="mono" [routerLink]="['/tables', r.table]" [title]="r.table">{{ r.table.replace('dbo.', '') }}</a>
+              <span class="mod-chip">{{ r.module }}</span>
+            </td>
+            <td>
+              @if (r.action) {
+                <span class="tag" [class]="actionClass(r.action)">{{ r.action }}</span>
+              }
+            </td>
+            <td class="nowrap">{{ r.user }}</td>
+            <td class="summary">
+              @for (kv of r.summary | keyvalue: keep; track kv.key) {
+                <span class="kv"><span class="k">{{ kv.key }}</span> {{ kv.value | cell }}</span>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="empty">
+              @if (loading()) {
+                Loading…
+              } @else {
+                @if (filtered()) {
+                  No changes match these filters in this period.
+                  <button type="button" class="btn" (click)="clearFilters()">Clear filters</button>
+                } @else {
+                  No changes in this period for this site and season.
+                }
+                @if (rangeKey() !== 'all') {
+                  <button type="button" class="btn" (click)="setRange({ range: 'all', from: null, to: null })">Show all time</button>
+                }
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <app-pager
+    [page]="page()"
+    [pageSize]="pageSize()"
+    [total]="shown().length"
+    [sizes]="[25, 50, 100]"
+    (pageChange)="page.set($event)"
+    (pageSizeChange)="pageSize.set($event); page.set(1)"
+  />
+</section>
+<p class="muted small">
+  @if (rangeKey() === 'all') {
+    All time shows the 5 newest rows of each table.
+  } @else {
+    Up to {{ perTable() }} rows per table in the selected period{{ scanned() !== null ? ' (' + scanned() + ' tables changed in this period)' : '' }}.
+  }
+  Covers tables up to {{ (monitor()?.lastChangeScanMaxRows ?? 0).toLocaleString() }} rows. The server
+  checks for new history rows every {{ (monitor()?.pollIntervalMs ?? 15000) / 1000 }}s (last check
+  {{ monitor()?.lastPollAt?.slice(11, 19) ?? '—' }}); this page picks them up on its next refresh. Very large tables are listed under
+  <a routerLink="/activity">Live activity</a>.
+</p>

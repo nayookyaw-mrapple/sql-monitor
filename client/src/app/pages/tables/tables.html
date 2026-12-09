@@ -1,0 +1,68 @@
+<div class="page-head">
+  <div>
+    <h1>{{ module() ? module() + ' · ' + (moduleNames[module()!] ?? module()) : 'All history tables' }}</h1>
+    <p class="muted">{{ filtered().length | number }} tables · pick one to browse its history, newest first</p>
+  </div>
+  <div class="toolbar">
+    <input type="search" placeholder="Search tables…" [value]="search()" (input)="search.set($any($event.target).value); page.set(1)" autofocus />
+    <label class="check"><input type="checkbox" [checked]="onlyChanged()" (change)="onlyChanged.set(!onlyChanged()); page.set(1)" /> With data only</label>
+  </div>
+</div>
+
+@if (error(); as e) {
+  <div class="banner error">{{ e }}</div>
+}
+
+<section class="card flush">
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th class="sortable" (click)="sortBy('name')">Table {{ arrow('name') }}</th>
+          @if (!module()) {
+            <th class="sortable" (click)="sortBy('module')">Module {{ arrow('module') }}</th>
+          }
+          <th class="sortable num" (click)="sortBy('rowCount')">Rows (all sites) {{ arrow('rowCount') }}</th>
+          <th class="sortable" (click)="sortBy('lastChange')">Last change (site/season) {{ arrow('lastChange') }}</th>
+          <th>Ordered by</th>
+          <th>Filtered by</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (t of pageRows(); track t.fullName) {
+          <tr>
+            <td>
+              <a [routerLink]="['/tables', t.fullName]">{{ t.name }}</a>
+              @if (t.isLarge) {
+                <span class="tag tag-warn" title="Large table — sorting without an index can be slow">large</span>
+              }
+            </td>
+            @if (!module()) {
+              <td><span class="mod-chip">{{ t.module }}</span></td>
+            }
+            <td class="num" [title]="(t.rowCount | number) ?? ''">{{ t.rowCount | compact }}</td>
+            <td [title]="t.lastChange ?? ''">
+              @if (t.lastChangeKnown) {
+                {{ t.lastChange ? (t.lastChange | ago) : 'no rows' }}
+              } @else {
+                <span class="muted">{{ t.isLarge ? 'open to view' : 'scanning…' }}</span>
+              }
+            </td>
+            <td class="muted">{{ t.sortColumn }}</td>
+            <td class="muted">{{ rlsLabel[t.rls] }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="empty">{{ loading() ? 'Loading…' : 'No tables match.' }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <app-pager
+    [page]="page()"
+    [pageSize]="pageSize()"
+    [total]="filtered().length"
+    [sizes]="[25, 50, 100, 200, 500]"
+    (pageChange)="page.set($event)"
+    (pageSizeChange)="pageSize.set($event); page.set(1)"
+  />
+</section>
