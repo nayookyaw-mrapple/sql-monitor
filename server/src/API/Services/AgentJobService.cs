@@ -43,7 +43,7 @@ namespace API.Services
         public async Task<object> JobsAsync(bool force, CancellationToken signal)
         {
             var server = _targets.Current.Server;
-            if (!force && _cache.TryGetValue(server, out var cached) && Js.NowMs() - cached.At < 10_000) return cached.Data;
+            if (!force && _cache.TryGetValue(server, out var cached) && Js.NowMs() - cached.At < CacheTimes.AgentJobsMs) return cached.Data;
 
             List<Row> rows;
             List<Row> stepRows;
@@ -51,7 +51,7 @@ namespace API.Services
             {
                 // What each job runs: the command of every step (first 8000 characters is plenty to read names from).
                 var stepsTask = _db.ReadQueryAsync(
-                    @"SELECT CONVERT(varchar(36), s.job_id) AS jobId, s.step_id AS stepId, s.subsystem, LEFT(s.command, 8000) AS command,
+                    $@"SELECT CONVERT(varchar(36), s.job_id) AS jobId, s.step_id AS stepId, s.subsystem, LEFT(s.command, {SqlLimits.JobListCommandLength}) AS command,
                              s.output_file_name AS outputFile
                       FROM msdb.dbo.sysjobsteps s ORDER BY s.job_id, s.step_id",
                     new QueryOptions { Pool = PoolName.Msdb, Dirty = true, Signal = signal });
@@ -136,9 +136,9 @@ namespace API.Services
                     procs = jobSteps.SelectMany(s => JobCommand.Procedures(s["subsystem"] as string, s["command"] as string))
                         .Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                     files,
-                    preview = JobCommand.Preview(commands.FirstOrDefault(), 200),
+                    preview = JobCommand.Preview(commands.FirstOrDefault(), Limits.JobPreviewLength),
                     // Not shown: lets the search box find a job by anything in its commands.
-                    commandText = JobCommand.Preview(string.Join(" | ", commands), 3000),
+                    commandText = JobCommand.Preview(string.Join(" | ", commands), Limits.JobSearchTextLength),
                     status = runningSince != null ? "running" : StatusName(r["lastStatus"]),
                     lastRunAt = Serialize.Value(r["lastRunAt"]),
                     lastSeconds = Js.ToNullableLong(r["lastSeconds"]),
@@ -180,12 +180,12 @@ namespace API.Services
         {
             SqlParam[] Params() => new[] { P.VarChar("id", 36, jobId.ToString()) };
             var stepsTask = _db.ReadQueryAsync(
-                @"SELECT s.step_id AS stepId, s.step_name AS name, s.subsystem, s.database_name AS db, LEFT(s.command, 30000) AS command,
+                $@"SELECT s.step_id AS stepId, s.step_name AS name, s.subsystem, s.database_name AS db, LEFT(s.command, {SqlLimits.JobDetailCommandLength}) AS command,
                          s.output_file_name AS outputFile
                   FROM msdb.dbo.sysjobsteps s WHERE s.job_id = CONVERT(uniqueidentifier, @id) ORDER BY s.step_id",
                 new QueryOptions { Pool = PoolName.Msdb, Dirty = true, Signal = signal, Params = Params() });
             var historyTask = _db.ReadQueryAsync(
-                $@"SELECT TOP (400) h.step_id AS stepId, h.step_name AS stepName, h.run_status AS runStatus, {ErrorSource.AgentTime} AS at, {Seconds} AS seconds,
+                $@"SELECT TOP ({SqlLimits.JobHistoryRows}) h.step_id AS stepId, h.step_name AS stepName, h.run_status AS runStatus, {ErrorSource.AgentTime} AS at, {Seconds} AS seconds,
                           h.message, h.sql_message_id AS sqlMessageId, h.sql_severity AS sqlSeverity, h.retries_attempted AS retries
                    FROM {History} WHERE h.job_id = CONVERT(uniqueidentifier, @id) ORDER BY h.instance_id DESC",
                 new QueryOptions { Pool = PoolName.Msdb, Dirty = true, Signal = signal, Params = Params() });

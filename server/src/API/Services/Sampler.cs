@@ -20,7 +20,7 @@ namespace API.Services
     /// </summary>
     public sealed class Sampler
     {
-        // The monitor's own connections (see Db.AppName) are left out so it doesn't log itself.
+        // The monitor's own connections (see AppNames.SqlClient) are left out so it doesn't log itself.
         private static readonly string SampleSql = $@"SELECT SYSDATETIME() AS now, r.session_id AS sessionId, r.start_time AS startTime,
             DB_NAME(CASE WHEN st.objectid IS NOT NULL THEN st.dbid ELSE r.database_id END) AS db, r.command,
             CASE WHEN st.objectid IS NOT NULL THEN OBJECT_SCHEMA_NAME(st.objectid, st.dbid) + '.' + OBJECT_NAME(st.objectid, st.dbid) END AS procName,
@@ -32,7 +32,7 @@ namespace API.Services
           FROM sys.dm_exec_requests r
           JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id
           OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) st
-          WHERE r.session_id <> @@SPID AND s.is_user_process = 1 AND ISNULL(s.program_name, '') <> '{Db.AppName}'
+          WHERE r.session_id <> @@SPID AND s.is_user_process = 1 AND ISNULL(s.program_name, '') <> '{AppNames.SqlClient}'
             AND ISNULL(r.wait_type, '') NOT IN ({SqlActivityService.BackgroundWaitList})";
 
         /// <summary>
@@ -44,38 +44,15 @@ namespace API.Services
         private static readonly string LastSql = $@"SELECT SYSDATETIME() AS now, s.session_id AS sessionId, s.last_request_start_time AS lastStart, s.last_request_end_time AS lastEnd,
             DB_NAME(CASE WHEN t.objectid IS NOT NULL THEN t.dbid ELSE s.database_id END) AS db,
             CASE WHEN t.objectid IS NOT NULL THEN OBJECT_SCHEMA_NAME(t.objectid, t.dbid) + '.' + OBJECT_NAME(t.objectid, t.dbid) END AS procName,
-            CASE WHEN t.objectid IS NULL THEN LEFT(t.text, 4000) END AS batch,
+            CASE WHEN t.objectid IS NULL THEN LEFT(t.text, {SqlLimits.TextLength}) END AS batch,
             s.login_name AS loginName, s.host_name AS hostName, s.program_name AS programName, c.client_net_address AS clientAddress
           FROM sys.dm_exec_sessions s
           JOIN sys.dm_exec_connections c ON c.session_id = s.session_id AND c.parent_connection_id IS NULL
           OUTER APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
-          WHERE s.session_id <> @@SPID AND s.is_user_process = 1 AND ISNULL(s.program_name, '') <> '{Db.AppName}'
+          WHERE s.session_id <> @@SPID AND s.is_user_process = 1 AND ISNULL(s.program_name, '') <> '{AppNames.SqlClient}'
             AND s.last_request_end_time >= s.last_request_start_time
             AND NOT EXISTS (SELECT 1 FROM sys.dm_exec_requests rq WHERE rq.session_id = s.session_id)
             AND s.last_request_end_time >= DATEADD(millisecond, -@windowMs, SYSDATETIME())";
-
-        private static readonly Regex StringLiteral = new("'(?:[^']|'')*'", RegexOptions.Compiled);
-        private static readonly Regex LineComment = new(@"--[^\r\n]*", RegexOptions.Compiled);
-        private static readonly Regex BlockComment = new(@"/\*[\s\S]*?\*/", RegexOptions.Compiled);
-        private static readonly Regex WriteKeyword = new(@"\b(INSERT|UPDATE(?!\s+STATISTICS)|DELETE|MERGE|TRUNCATE)\b", RegexOptions.Compiled);
-        private static readonly Regex ExecKeyword = new(@"\bEXEC(UTE)?\b", RegexOptions.Compiled);
-        private static readonly Regex DdlKeyword = new(@"\b(CREATE|ALTER|DROP)\s+(TABLE|PROC|PROCEDURE|VIEW|FUNCTION|INDEX|TRIGGER|SCHEMA|DATABASE|TYPE|USER|LOGIN|ROLE)\b", RegexOptions.Compiled);
-        private static readonly Regex SelectKeyword = new(@"\bSELECT\b", RegexOptions.Compiled);
-        private static readonly Regex DdlCommand = new(@"^(CREATE|ALTER|DROP)\b", RegexOptions.Compiled);
-
-        private const string Name = @"(?:\[[^\]]+\]|[#\w]+)(?:\s*\.\s*(?:\[[^\]]+\]|\w+)){0,3}";
-        private static readonly Regex WriteTarget = new(
-            @"\b(?:INSERT\s+(?:INTO\s+)?|UPDATE\s+|DELETE\s+(?:FROM\s+)?|MERGE\s+(?:INTO\s+)?|TRUNCATE\s+TABLE\s+|INTO\s+)(" + Name + ")",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        /// <summary>Second group: the alias, when one follows ("FROM ma_Heatmap_BinT hm").</summary>
-        private static readonly Regex ReadSource = new(
-            @"\b(?:FROM|JOIN|APPLY|USING)\s+(" + Name + @")(?:\s+(?:AS\s+)?([A-Za-z_]\w*))?",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        private static readonly Regex Brackets = new(@"[\[\]]", RegexOptions.Compiled);
-        private static readonly Regex DotSpaces = new(@"\s*\.\s*", RegexOptions.Compiled);
-        private static readonly Regex AllDigits = new(@"^\d+$", RegexOptions.Compiled);
 
         private static readonly HashSet<string> NotATable = new()
         {
@@ -107,12 +84,12 @@ namespace API.Services
         public static string ActionOfText(string? sqlText)
         {
             if (string.IsNullOrEmpty(sqlText)) return "OTHER";
-            var text = BlockComment.Replace(LineComment.Replace(StringLiteral.Replace(sqlText, "''"), " "), " ").ToUpperInvariant();
-            var write = WriteKeyword.Match(text);
+            var text = SqlTextPatterns.BlockComment.Replace(SqlTextPatterns.LineComment.Replace(SqlTextPatterns.StringLiteral.Replace(sqlText, "''"), " "), " ").ToUpperInvariant();
+            var write = SqlTextPatterns.WriteKeyword.Match(text);
             if (write.Success) return write.Groups[1].Value;
-            if (ExecKeyword.IsMatch(text)) return "EXECUTE";
-            if (DdlKeyword.IsMatch(text)) return "DDL";
-            if (SelectKeyword.IsMatch(text)) return "SELECT";
+            if (SqlTextPatterns.ExecKeyword.IsMatch(text)) return "EXECUTE";
+            if (SqlTextPatterns.DdlKeyword.IsMatch(text)) return "DDL";
+            if (SqlTextPatterns.SelectKeyword.IsMatch(text)) return "SELECT";
             return "OTHER";
         }
 
@@ -123,7 +100,7 @@ namespace API.Services
             if (c is "INSERT" or "BULK INSERT" or "SELECT INTO") return "INSERT";
             if (c is "UPDATE" or "DELETE" or "MERGE" or "SELECT" or "EXECUTE") return c;
             if (c == "TRUNCATE TABLE") return "TRUNCATE";
-            if (DdlCommand.IsMatch(c)) return "DDL";
+            if (SqlTextPatterns.DdlCommand.IsMatch(c)) return "DDL";
             return "OTHER";
         }
 
@@ -134,24 +111,24 @@ namespace API.Services
         public static string? TablesIn(string? sqlText)
         {
             if (string.IsNullOrEmpty(sqlText)) return null;
-            var text = BlockComment.Replace(LineComment.Replace(StringLiteral.Replace(sqlText, "''"), " "), " ");
+            var text = SqlTextPatterns.BlockComment.Replace(SqlTextPatterns.LineComment.Replace(SqlTextPatterns.StringLiteral.Replace(sqlText, "''"), " "), " ");
             // "UPDATE hm SET … FROM ma_Heatmap_BinT hm": hm is an alias, not a table.
-            var aliases = new HashSet<string>(ReadSource.Matches(text).Where(m => m.Groups[2].Success && m.Groups[2].Value.Length > 0).Select(m => m.Groups[2].Value.ToLowerInvariant()));
+            var aliases = new HashSet<string>(SqlTextPatterns.ReadSource.Matches(text).Where(m => m.Groups[2].Success && m.Groups[2].Value.Length > 0).Select(m => m.Groups[2].Value.ToLowerInvariant()));
             var seen = new HashSet<string>();
             var found = new List<string>();
-            foreach (var re in new[] { WriteTarget, ReadSource })
+            foreach (var re in new[] { SqlTextPatterns.WriteTarget, SqlTextPatterns.ReadSource })
             {
                 foreach (Match m in re.Matches(text))
                 {
-                    var name = DotSpaces.Replace(Brackets.Replace(m.Groups[1].Value, ""), ".");
+                    var name = SqlTextPatterns.DotSpaces.Replace(SqlTextPatterns.Brackets.Replace(m.Groups[1].Value, ""), ".");
                     var lower = name.ToLowerInvariant();
-                    if (NotATable.Contains(name.ToUpperInvariant()) || AllDigits.IsMatch(name) || seen.Contains(lower) || aliases.Contains(lower)) continue;
+                    if (NotATable.Contains(name.ToUpperInvariant()) || SqlTextPatterns.AllDigits.IsMatch(name) || seen.Contains(lower) || aliases.Contains(lower)) continue;
                     seen.Add(lower);
                     found.Add(name);
                     if (found.Count >= 12) break;
                 }
             }
-            return found.Count > 0 ? Js.Left(string.Join(", ", found), 500) : null;
+            return found.Count > 0 ? Js.Left(string.Join(", ", found), Limits.SampledTablesLength) : null;
         }
 
         private sealed class SamplerState
@@ -176,7 +153,7 @@ namespace API.Services
         {
             var st = _states[server];
             // Look back to the previous poll plus a margin; anything already saved is skipped below.
-            var windowMs = Math.Min(10 * 60_000, (st.LastPollMs != 0 ? Js.NowMs() - st.LastPollMs : _config.History.SampleMs) + 3000);
+            var windowMs = Math.Min(Schedules.SamplerLookBackMaxMs, (st.LastPollMs != 0 ? Js.NowMs() - st.LastPollMs : _config.History.SampleMs) + Schedules.SamplerLookBackMarginMs);
             var pollStarted = Js.NowMs();
             var rowsTask = _db.ReadQueryAsync(SampleSql, new QueryOptions { Pool = PoolName.Master, Server = server });
             var lastTask = _db.ReadQueryAsync(LastSql, new QueryOptions { Pool = PoolName.Master, Server = server, Params = new[] { P.Int("windowMs", (int)windowMs) } });
@@ -305,7 +282,7 @@ namespace API.Services
                 try
                 {
                     // After a failure wait longer, so an unreachable server isn't hammered.
-                    await Task.Delay(st.LastError != null ? Math.Max(30_000, _config.History.SampleMs) : _config.History.SampleMs, stop);
+                    await Task.Delay(st.LastError != null ? Math.Max(Schedules.SamplerRetryAfterErrorMs, _config.History.SampleMs) : _config.History.SampleMs, stop);
                 }
                 catch (OperationCanceledException)
                 {

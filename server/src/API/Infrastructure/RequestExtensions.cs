@@ -15,11 +15,6 @@ namespace API.Infrastructure
     /// <summary>Reading query-string values the lenient way the UI expects.</summary>
     public static class RequestExtensions
     {
-        /// <summary>Allowed page sizes.</summary>
-        public static readonly int[] PageSizes = { 10, 25, 50, 100, 200, 500 };
-
-        private static readonly Regex LocalDateTime = new(@"^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?)?$", RegexOptions.Compiled);
-
         /// <summary>The raw value of a query parameter given exactly once, or null.</summary>
         public static string? Raw(this HttpRequest req, string name) =>
             req.Query.TryGetValue(name, out var v) && v.Count == 1 ? v.ToString() : null;
@@ -45,16 +40,16 @@ namespace API.Infrastructure
         /// <summary>?pageSize=, one of the allowed sizes (default 50).</summary>
         public static int PageSize(this HttpRequest req)
         {
-            var raw = req.Query.TryGetValue("pageSize", out var v) ? v.ToString() : "50";
+            var raw = req.Query.TryGetValue("pageSize", out var v) ? v.ToString() : Limits.DefaultPageSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var n = Js.ParseInt(raw);
-            return n is not null && PageSizes.Contains((int)Math.Clamp(n.Value, 0, 1000)) ? (int)n.Value : 50;
+            return n is not null && Limits.PageSizes.Contains((int)Math.Clamp(n.Value, 0, Limits.MaxPageSize)) ? (int)n.Value : Limits.DefaultPageSize;
         }
 
         /// <summary>"db" (this database) or "server" (the whole server).</summary>
         public static string Scope(this HttpRequest req) => req.Raw("scope") == "server" ? "server" : "db";
 
         /// <summary>True for "YYYY-MM-DD", optionally followed by a time.</summary>
-        public static bool IsLocalDateTime(string v) => LocalDateTime.IsMatch(v);
+        public static bool IsLocalDateTime(string v) => RequestPatterns.LocalDateTime.IsMatch(v);
 
         /// <summary>Reads ?from= and ?to= and checks their format.</summary>
         public static (string? From, string? To) DateRange(this HttpRequest req)

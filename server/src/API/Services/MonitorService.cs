@@ -52,10 +52,6 @@ namespace API.Services
     /// </summary>
     public sealed class MonitorService : IDisposable
     {
-        private const int MaxEvents = 1000;
-        private const int MaxContexts = 6;
-        private static readonly Regex AuditCols = new("^(History|Created|Modified|DateModified|CreateDate|RecordAction|Season$|SiteID$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
         private readonly MonitorConfig _config;
         private readonly Db _db;
         private readonly TargetRegistry _targets;
@@ -120,7 +116,7 @@ namespace API.Services
                 var key = ctx.Key;
                 if (!m.Caches.TryGetValue(key, out c))
                 {
-                    if (m.Caches.Count >= MaxContexts)
+                    if (m.Caches.Count >= Limits.MonitorContexts)
                     {
                         var oldest = m.Caches.Where(e => !e.Value.Scanning).OrderBy(e => e.Value.LastUsed).Select(e => e.Key).FirstOrDefault();
                         if (oldest != null) m.Caches.Remove(oldest);
@@ -201,7 +197,7 @@ namespace API.Services
             var key = $"{ctx.Key}|{module ?? ""}|{from ?? ""}|{to ?? ""}|{limit}|{filter.Action}\u0001{filter.User}\u0001{filter.Table}";
             lock (m.Sync)
             {
-                if (m.RangeCache.TryGetValue(key, out var hit) && Js.NowMs() - hit.At < 20_000) return (hit.Rows, hit.Scanned);
+                if (m.RangeCache.TryGetValue(key, out var hit) && Js.NowMs() - hit.At < CacheTimes.LatestChangesRangeMs) return (hit.Rows, hit.Scanned);
             }
 
             var cache = CacheFor(ctx);
@@ -318,7 +314,7 @@ namespace API.Services
                         m.Events.Add(new ActivityEvent(m.NextEventId++, t.FullName, t.Module, t.DisplayName, count - prev, count, Serialize.FormatDate(now)));
                         if (count <= _config.LastChangeScanMaxRows) changed.Add(key);
                     }
-                    if (m.Events.Count > MaxEvents) m.Events.RemoveRange(0, m.Events.Count - MaxEvents);
+                    if (m.Events.Count > Limits.MonitorEvents) m.Events.RemoveRange(0, m.Events.Count - Limits.MonitorEvents);
                     m.LastCounts = counts;
                     m.LastPollAt = now;
                     m.LastPollError = null;
@@ -352,7 +348,7 @@ namespace API.Services
             foreach (var c in t.Columns)
             {
                 if (summary.Count >= 4) break;
-                if (AuditCols.IsMatch(c.Name) || c.Type == "uniqueidentifier") continue;
+                if (CatalogPatterns.AuditCols.IsMatch(c.Name) || c.Type == "uniqueidentifier") continue;
                 if (!row.TryGetValue(c.Name, out var v) || v is null || v is "") continue;
                 summary[c.Name] = v;
             }
@@ -364,7 +360,7 @@ namespace API.Services
             var sortCol = t.SortColumn;
             var order = new[] { $"{Db.Q(sortCol)} DESC" }.Concat(t.PrimaryKey.Where(k => k != sortCol).Select(k => $"{Db.Q(k)} DESC"));
             var rows = await _db.ReadQueryAsync(
-                $"SELECT TOP (5) * FROM {Catalog.Qualified(t)} ORDER BY {string.Join(", ", order)}",
+                $"SELECT TOP ({SqlLimits.SampleRows}) * FROM {Catalog.Qualified(t)} ORDER BY {string.Join(", ", order)}",
                 new QueryOptions { Dirty = true, Context = c.Ctx });
             var key = t.FullName.ToLowerInvariant();
             var serialized = rows.Select(Serialize.Fields).ToList();

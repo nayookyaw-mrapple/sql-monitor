@@ -112,10 +112,6 @@ namespace API.Services
         /// <summary>Invalid object / column name: the source's table isn't in this database (e.g. older site databases).</summary>
         private static readonly HashSet<int> MissingErrors = new() { 207, 208 };
 
-        private static readonly Regex MissingMessage = new("invalid (object|column) name", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex PermissionMessage = new("permission was denied|login failed|cannot open database", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex TrailingT = new("T$", RegexOptions.Compiled);
-
         private readonly Db _db;
         private readonly TargetRegistry _targets;
         private readonly Catalog _catalog;
@@ -141,8 +137,8 @@ namespace API.Services
         {
             int? n = err is SqlException sql ? sql.Number : null;
             var msg = err.Message ?? "";
-            if ((n is not null && MissingErrors.Contains(n.Value)) || MissingMessage.IsMatch(msg)) return "missing";
-            if ((n is not null && PermissionErrors.Contains(n.Value)) || PermissionMessage.IsMatch(msg)) return "permission";
+            if ((n is not null && MissingErrors.Contains(n.Value)) || ErrorPatterns.MissingMessage.IsMatch(msg)) return "missing";
+            if ((n is not null && PermissionErrors.Contains(n.Value)) || ErrorPatterns.PermissionMessage.IsMatch(msg)) return "permission";
             return null;
         }
 
@@ -153,7 +149,7 @@ namespace API.Services
             if (kind is null) return false;
             UnavailableMap()[s.Id] = new Unavailable(
                 kind == "missing" ? "Not in this database" : err.Message,
-                Js.NowMs() + (kind == "missing" ? 30 : 5) * 60_000,
+                Js.NowMs() + (kind == "missing" ? CacheTimes.MissingErrorSourceMs : CacheTimes.DeniedErrorSourceMs),
                 kind == "missing");
             return true;
         }
@@ -225,7 +221,7 @@ namespace API.Services
         public string? HistoryTableFor(ErrorSource s)
         {
             if (s.Pool != PoolName.Main) return null;
-            var baseName = TrailingT.Replace(s.TableName, "");
+            var baseName = ErrorPatterns.TrailingT.Replace(s.TableName, "");
             foreach (var candidate in new[] { $"{baseName}_HistoryT", $"{baseName}HistoryT" })
             {
                 var t = _catalog.GetTable(candidate);
@@ -352,7 +348,7 @@ namespace API.Services
         {
             var key = ctx.Key;
             var cache = StatsCache();
-            if (!force && cache.TryGetValue(key, out var cached) && Js.NowMs() - cached.At < 30_000) return cached.Data;
+            if (!force && cache.TryGetValue(key, out var cached) && Js.NowMs() - cached.At < CacheTimes.ErrorSourceStatsMs) return cached.Data;
 
             var data = await Task.WhenAll(ErrorSource.All.Select(async s =>
             {
@@ -431,9 +427,9 @@ namespace API.Services
                 try
                 {
                     var rows = await _db.ReadQueryAsync(
-                        $@"SELECT TOP (25) {s.Origin} AS origin, LEFT({s.Message}, 300) AS message, COUNT_BIG(*) AS n, MIN({s.Time}) AS firstAt, MAX({s.Time}) AS lastAt
+                        $@"SELECT TOP ({SqlLimits.RecurringErrors}) {s.Origin} AS origin, LEFT({s.Message}, {SqlLimits.RecurringErrorMessageLength}) AS message, COUNT_BIG(*) AS n, MIN({s.Time}) AS firstAt, MAX({s.Time}) AS lastAt
                            FROM {s.From} WHERE {where}
-                           GROUP BY {s.Origin}, LEFT({s.Message}, 300)
+                           GROUP BY {s.Origin}, LEFT({s.Message}, {SqlLimits.RecurringErrorMessageLength})
                            ORDER BY n DESC",
                         new QueryOptions { Context = s.Rls == "server" ? null : ctx, Pool = s.Pool, Dirty = true, Signal = signal, Params = parameters });
                     return rows.Select(r =>

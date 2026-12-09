@@ -20,7 +20,7 @@ namespace API.Controllers
         public async Task<IActionResult> List()
         {
             var days = (int)Request.Int("days", 7);
-            if (!LoginFailureService.DayChoices.Contains(days)) throw new HttpError(400, "Invalid days");
+            if (!AllowedValues.LoginFailureDays.Contains(days)) throw new HttpError(400, "Invalid days");
             return Ok(await _failures.FailuresAsync(days, Request.Raw("refresh") == "1", HttpContext.RequestAborted));
         }
     }

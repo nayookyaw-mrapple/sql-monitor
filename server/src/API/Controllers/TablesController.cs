@@ -15,8 +15,6 @@ namespace API.Controllers
     {
         private static readonly HashSet<string> Numeric = new() { "int", "bigint", "smallint", "tinyint", "decimal", "numeric", "float", "real", "money", "smallmoney", "bit" };
         private static readonly HashSet<string> Unsortable = new() { "text", "ntext", "image", "xml", "geography", "geometry", "hierarchyid", "sql_variant", "varbinary", "binary" };
-        private static readonly Regex Number = new(@"^-?\d+(\.\d+)?$", RegexOptions.Compiled);
-
         private readonly MonitorConfig _config;
         private readonly Db _db;
         private readonly Catalog _catalog;
@@ -90,7 +88,7 @@ namespace API.Controllers
             if (t.ActionColumn is null) return Ok(Array.Empty<string>());
             if (t.RowCount > _config.LastChangeScanMaxRows) return Ok(new[] { "Record Inserted", "Record Updated", "Record Deleted" });
             var rows = await _db.ReadQueryAsync(
-                $"SELECT DISTINCT TOP (50) {Db.Q(t.ActionColumn)} AS v FROM {Catalog.Qualified(t)} WHERE {Db.Q(t.ActionColumn)} IS NOT NULL ORDER BY v",
+                $"SELECT DISTINCT TOP ({SqlLimits.ActionChoices}) {Db.Q(t.ActionColumn)} AS v FROM {Catalog.Qualified(t)} WHERE {Db.Q(t.ActionColumn)} IS NOT NULL ORDER BY v",
                 new QueryOptions { Dirty = true, Context = ctx, Signal = HttpContext.RequestAborted });
             return Ok(rows.Select(r => r["v"]).ToList());
         }
@@ -152,7 +150,7 @@ namespace API.Controllers
                 var fc = t.Columns.FirstOrDefault(c => c.Name.ToLowerInvariant() == filterColumn.ToLowerInvariant()) ?? throw new HttpError(400, "Invalid filter column");
                 if (Numeric.Contains(fc.Type))
                 {
-                    if (!Number.IsMatch(filterValue)) throw new HttpError(400, $"\"{fc.Name}\" is numeric — enter a number");
+                    if (!RequestPatterns.Number.IsMatch(filterValue)) throw new HttpError(400, $"\"{fc.Name}\" is numeric — enter a number");
                     where.Add($"{Db.Q(fc.Name)} = TRY_CAST(@fv AS decimal(38, 10))");
                     parameters.Add(P.VarChar("fv", 60, filterValue));
                 }

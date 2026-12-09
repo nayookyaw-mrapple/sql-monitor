@@ -15,27 +15,22 @@ namespace API.Services
     /// <summary>Reads "Login failed" lines and turns them into a cause in plain words.</summary>
     public static class LoginFailureText
     {
-        private static readonly Regex LoginName = new(@"Login failed for user '([^']*)'", RegexOptions.Compiled);
-        private static readonly Regex Client = new(@"\[CLIENT:\s*([^\]]+)\]", RegexOptions.Compiled);
-        private static readonly Regex ReasonPart = new(@"Reason:\s*(.*)$", RegexOptions.Compiled | RegexOptions.Singleline);
-        private static readonly Regex DatabaseName = new(@"database '([^']+)'", RegexOptions.Compiled);
-
         /// <summary>Splits one error log line into login, reason, client address and database.</summary>
         public static LoginFailureLine Parse(string text)
         {
             var line = text.Trim();
-            var client = Client.Match(line);
+            var client = LoginFailurePatterns.Client.Match(line);
             var body = (client.Success ? line.Remove(client.Index, client.Length) : line).Trim();
 
-            var login = LoginName.Match(body);
-            var reasonMatch = ReasonPart.Match(body);
+            var login = LoginFailurePatterns.LoginName.Match(body);
+            var reasonMatch = LoginFailurePatterns.ReasonPart.Match(body);
             string reason;
             if (reasonMatch.Success) reason = reasonMatch.Groups[1].Value.Trim();
             else if (login.Success) reason = body.Substring(login.Index + login.Length).Trim().TrimStart('.').Trim();
             else reason = body.StartsWith("Login failed.", StringComparison.OrdinalIgnoreCase) ? body.Substring("Login failed.".Length).Trim() : body;
             if (reason.Length == 0) reason = "No reason given.";
 
-            var database = DatabaseName.Match(reason);
+            var database = LoginFailurePatterns.DatabaseName.Match(reason);
             var name = login.Success ? login.Groups[1].Value : null;
             return new LoginFailureLine(
                 string.IsNullOrEmpty(name) ? null : name,
@@ -154,13 +149,6 @@ namespace API.Services
     /// </summary>
     public sealed class LoginFailureService
     {
-        /// <summary>Window choices, in days.</summary>
-        public static readonly int[] DayChoices = { 1, 7, 30 };
-
-        private const string SearchText = "Login failed";
-        private const int MaxEvents = 1000;
-        private const int MaxFiles = 30;
-
         private readonly Db _db;
         private readonly MonitorConfig _config;
         private readonly ConcurrentDictionary<int, (long At, object Data)> _cache = new();
@@ -176,7 +164,7 @@ namespace API.Services
         /// How long an answer is reused. The one-day view feeds the new-error alerts, which check every 5 seconds, so it is
         /// kept only a few seconds; the longer views read more log and are kept a minute.
         /// </summary>
-        private static int CacheMs(int days) => days <= 1 ? 4_000 : 60_000;
+        private static int CacheMs(int days) => days <= 1 ? CacheTimes.LoginFailuresDayMs : CacheTimes.LoginFailuresLongerMs;
 
         /// <summary>Failed logins of the last <paramref name="days"/> days on every configured server (cached, see CacheMs).</summary>
         public async Task<object> FailuresAsync(int days, bool force, CancellationToken signal)
@@ -235,7 +223,7 @@ namespace API.Services
 
             var events = all
                 .OrderByDescending(x => x.Event.At)
-                .Take(MaxEvents)
+                .Take(Limits.LoginFailureEvents)
                 .Select(x => new
                 {
                     at = Serialize.FormatDate(x.Event.At),
@@ -253,7 +241,7 @@ namespace API.Services
                 days,
                 from = Serialize.FormatDate(from),
                 total = all.Count,
-                eventLimit = MaxEvents,
+                eventLimit = Limits.LoginFailureEvents,
                 servers = perServer.Select(s => new
                 {
                     server = s.Server,
@@ -279,7 +267,7 @@ namespace API.Services
                 var files = await _db.ErrorLogFilesAsync(server, signal);
                 result.Files = files.Count;
                 var toRead = new List<int>();
-                foreach (var f in files.Take(MaxFiles))
+                foreach (var f in files.Take(Limits.LoginFailureLogFiles))
                 {
                     var number = (int)Js.ToLong(f.Values.ElementAtOrDefault(0));
                     var written = FileDate(f.Values.ElementAtOrDefault(1));
@@ -290,7 +278,7 @@ namespace API.Services
 
                 foreach (var number in toRead)
                 {
-                    foreach (var row in await _db.ReadErrorLogAsync(server, number, SearchText, from, signal))
+                    foreach (var row in await _db.ReadErrorLogAsync(server, number, LoginFailureLog.SearchText, from, signal))
                     {
                         if (row.GetValueOrDefault("LogDate") is not DateTime at || row.GetValueOrDefault("Text") is not string text) continue;
                         result.Events.Add(new FailureEvent(at, text.Trim(), LoginFailureText.Parse(text)));

@@ -196,17 +196,6 @@ namespace API.Services
     /// </summary>
     public sealed class HistoryStore : IDisposable
     {
-        /// <summary>A Kubernetes pod name: service, replica set hash, pod id, e.g. transfer-api-58b56785cc-hn82t.</summary>
-        private static readonly Regex PodHost = new("^([a-z0-9][a-z0-9.-]*?)-[a-z0-9]{6,10}-[a-z0-9]{5}$", RegexOptions.Compiled);
-
-        /// <summary>An application name that is really a list of settings, e.g. "siteId=3&amp;season=2026" or "SiteID=6".</summary>
-        private static readonly Regex SettingsName = new(@"^[A-Za-z0-9_]+=[^&]*(&[A-Za-z0-9_]+=[^&]*)*$", RegexOptions.Compiled);
-
-        private static readonly Regex SqlAgentProgram = new("^SQLAgent", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex SqlAgentLogin = new("SQLSERVERAGENT", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex NamedApp = new("(?:^|&)App=([^&]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex LikeSpecial = new(@"[\\%_]", RegexOptions.Compiled);
-
         /// <summary>SQL Agent job steps: by program name, or by the Agent service account.</summary>
         private const string IsAgent = "(COALESCE(program_name, '') LIKE 'SQLAgent%' OR COALESCE(login_name, '') LIKE '%SQLSERVERAGENT%')";
 
@@ -242,16 +231,16 @@ namespace API.Services
         public static string? AppName(string? programName, string? hostName, string? loginName)
         {
             var program = programName?.Trim() ?? "";
-            if (SqlAgentProgram.IsMatch(program) || SqlAgentLogin.IsMatch(loginName ?? "")) return "SQL Agent";
-            var pod = PodHost.Match(hostName?.Trim() ?? "");
+            if (HistoryPatterns.SqlAgentProgram.IsMatch(program) || HistoryPatterns.SqlAgentLogin.IsMatch(loginName ?? "")) return "SQL Agent";
+            var pod = HistoryPatterns.PodHost.Match(hostName?.Trim() ?? "");
             if (pod.Success) return pod.Groups[1].Value;
-            var named = NamedApp.Match(program);
+            var named = HistoryPatterns.NamedApp.Match(program);
             if (named.Success)
             {
                 var app = named.Groups[1].Value.Trim();
                 return app.Length > 0 ? app : null;
             }
-            if (SettingsName.IsMatch(program)) return null;
+            if (HistoryPatterns.SettingsName.IsMatch(program)) return null;
             return program.Length > 0 ? program : null;
         }
 
@@ -315,7 +304,7 @@ namespace API.Services
             // Rows saved while a bare settings string ("SiteID=6") still counted as an app name: clear those.
             var settings = All(d, $"SELECT DISTINCT app FROM {table} WHERE app LIKE '%=%'")
                 .Select(r => r["app"] as string)
-                .Where(a => a != null && SettingsName.IsMatch(a))
+                .Where(a => a != null && HistoryPatterns.SettingsName.IsMatch(a))
                 .ToList();
             foreach (var app in settings) Exec(d, $"UPDATE {table} SET app = NULL WHERE app = ?", app);
 
@@ -499,7 +488,7 @@ namespace API.Services
                     Bind(
                         st,
                         o.Key, o.Label, o.Detail, server,
-                        Serialize.FormatDate(run.Start.AddMinutes(-65)), Serialize.FormatDate(end.AddSeconds(5)), Serialize.FormatDate(run.Start.AddSeconds(-2)),
+                        Serialize.FormatDate(run.Start.AddMinutes(-OutcomeMatching.FirstSeenBeforeRunMinutes)), Serialize.FormatDate(end.AddSeconds(OutcomeMatching.FirstSeenAfterRunSeconds)), Serialize.FormatDate(run.Start.AddSeconds(-OutcomeMatching.LastSeenBeforeRunSeconds)),
                         Outcomes.JobName(run.Job, run.Step), RankOf(o.Key));
                     changed += st.ExecuteNonQuery();
                 }
@@ -523,9 +512,9 @@ namespace API.Services
                        WHERE server = ? AND first_seen >= ? AND first_seen <= ? AND last_seen >= ? AND session_id = ?
                          AND COALESCE(request_start, first_seen) <= ? AND samples = CASE WHEN capture = 'last' THEN 1 ELSE samples END AND {OutcomeRank} < ?",
                     o.Key, o.Label, o.Detail, server,
-                    Serialize.FormatDate(victim.At.AddDays(-1)), Serialize.FormatDate(victim.At.AddSeconds(2)),
-                    Serialize.FormatDate(victim.At.AddMilliseconds(-sampleMs - 2000)), victim.SessionId,
-                    Serialize.FormatDate(victim.At.AddSeconds(1)), RankOf(o.Key));
+                    Serialize.FormatDate(victim.At.AddDays(-OutcomeMatching.VictimFirstSeenBeforeDays)), Serialize.FormatDate(victim.At.AddSeconds(OutcomeMatching.VictimFirstSeenAfterSeconds)),
+                    Serialize.FormatDate(victim.At.AddMilliseconds(-sampleMs - OutcomeMatching.VictimLastSeenMarginMs)), victim.SessionId,
+                    Serialize.FormatDate(victim.At.AddSeconds(OutcomeMatching.VictimStartedAfterSeconds)), RankOf(o.Key));
             }
         }
 
@@ -626,7 +615,7 @@ namespace API.Services
 
         /* ---------------- Reads ---------------- */
 
-        private static string Like(string v) => $"%{LikeSpecial.Replace(v, m => "\\" + m.Value)}%";
+        private static string Like(string v) => $"%{HistoryPatterns.LikeSpecial.Replace(v, m => "\\" + m.Value)}%";
 
         private HistoryPage Page(string table, string timeCol, string[] searchCols, string[] whoCols, string select, HistoryFilter f)
         {

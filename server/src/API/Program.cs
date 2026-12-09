@@ -10,11 +10,6 @@ namespace API
     public class Program
     {
         /// <summary>
-        /// Gets the application name.
-        /// </summary>
-        public static readonly string AppName = "SQL.Monitor.API";
-
-        /// <summary>
         /// Main entry point for the application.
         /// </summary>
         /// <param name="args">Command line arguments.</param>
@@ -27,19 +22,19 @@ namespace API
 
             try
             {
-                Log.Information("Configuring web host ({ApplicationContext})...", AppName);
+                Log.Information("Configuring web host ({ApplicationContext})...", AppNames.Api);
                 // Read the settings first, so a missing or wrong one stops the start with a clear message.
                 var monitorConfig = new MonitorConfig(configuration);
                 var host = CreateHostBuilder(args, configuration, monitorConfig).Build();
 
-                Log.Information("Starting web host ({ApplicationContext})...", AppName);
+                Log.Information("Starting web host ({ApplicationContext})...", AppNames.Api);
                 await host.RunAsync();
 
                 return 0;
             }
             catch (Exception ex)
             {
-                Log.Fatal(ex, "[server] failed to start ({ApplicationContext})", AppName);
+                Log.Fatal(ex, "[server] failed to start ({ApplicationContext})", AppNames.Api);
                 return 1;
             }
             finally
@@ -94,7 +89,7 @@ namespace API
                 .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
                 .MinimumLevel.Override("System", LogEventLevel.Warning)
-                .Enrich.WithProperty("ApplicationContext", AppName)
+                .Enrich.WithProperty("ApplicationContext", AppNames.Api)
                 .Enrich.FromLogContext()
                 .WriteTo.Console()
                 .ReadFrom.Configuration(configuration)

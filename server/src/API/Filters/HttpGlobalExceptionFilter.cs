@@ -23,7 +23,7 @@ namespace API.Filters
             if (err is CancelledError || (err is OperationCanceledException && context.HttpContext.RequestAborted.IsCancellationRequested))
             {
                 // The browser has gone; 499 = client closed the request.
-                if (!response.HasStarted) response.StatusCode = 499;
+                if (!response.HasStarted) response.StatusCode = HttpStatus.ClientClosedRequest;
                 return;
             }
 

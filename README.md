@@ -44,6 +44,7 @@ server/
   src/API/
     Program.cs, Startup.cs  host, logging (Serilog), request pipeline
     Configuration/          settings (.env + environment), file locations
+    Constants/              every fixed number and name: setting defaults, limits (also those inside the SQL), cache times, schedules, allowed values, regular expressions
     Controllers/            the /api routes
     Middleware/             read-only guard (405), database selection (X-Target)
     Filters/                errors -> { "error": "..." } responses

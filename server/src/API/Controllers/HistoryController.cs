@@ -11,12 +11,6 @@ namespace API.Controllers
     [Produces("application/json")]
     public class HistoryController : ControllerBase
     {
-        private static readonly string[] HistoryActions = { "INSERT", "UPDATE", "DELETE", "MERGE", "SELECT", "EXECUTE", "TRUNCATE", "DDL", "OTHER" };
-        private static readonly string[] WhoTypes = { "agent", "user", "maui", "other" };
-
-        /// <summary>Most rows one export can hold. The total in the response says how many matched, so the client can tell when it was cut.</summary>
-        private const int ExportMaxRows = 20_000;
-
         private readonly MonitorConfig _config;
         private readonly Db _db;
         private readonly TargetRegistry _targets;
@@ -43,13 +37,13 @@ namespace API.Controllers
         {
             var (from, to) = Request.DateRange();
             var action = Request.Str("action")?.ToUpperInvariant();
-            if (action != null && !HistoryActions.Contains(action)) throw new HttpError(400, "Invalid action");
+            if (action != null && !AllowedValues.HistoryActions.Contains(action)) throw new HttpError(400, "Invalid action");
             var whoType = Request.Str("whoType");
-            if (whoType != null && !WhoTypes.Contains(whoType)) throw new HttpError(400, "Invalid whoType");
+            if (whoType != null && !AllowedValues.HistoryWhoTypes.Contains(whoType)) throw new HttpError(400, "Invalid whoType");
             var capture = Request.Str("capture");
             if (capture != null && capture != "running" && capture != "last") throw new HttpError(400, "Invalid capture");
             var outcome = Request.Str("outcome");
-            if (outcome != null && !Outcomes.FilterKeys.Contains(outcome)) throw new HttpError(400, "Invalid outcome");
+            if (outcome != null && !OutcomeKeys.Filter.Contains(outcome)) throw new HttpError(400, "Invalid outcome");
             return new HistoryFilter
             {
                 Server = _targets.Current.Server,
@@ -112,18 +106,18 @@ namespace API.Controllers
         [HttpGetOrHead("sampled/export")]
         public IActionResult SampledExport()
         {
-            var f = Filter(1, ExportMaxRows);
+            var f = Filter(1, Limits.HistoryExportRows);
             var r = _store.QuerySampled(f);
             _outcomes.Finish(f.Server, r.Rows);
-            return Ok(new { rows = r.Rows, total = r.Total, limit = ExportMaxRows });
+            return Ok(new { rows = r.Rows, total = r.Total, limit = Limits.HistoryExportRows });
         }
 
         /// <summary>Every audit record matching the filter, for the Excel / PDF export.</summary>
         [HttpGetOrHead("audit/export")]
         public IActionResult AuditExport()
         {
-            var r = _store.QueryAudit(Filter(1, ExportMaxRows));
-            return Ok(new { rows = r.Rows, total = r.Total, limit = ExportMaxRows });
+            var r = _store.QueryAudit(Filter(1, Limits.HistoryExportRows));
+            return Ok(new { rows = r.Rows, total = r.Total, limit = Limits.HistoryExportRows });
         }
 
         /// <summary>Domain logins seen in the log (for the login dropdown), busiest first.</summary>

@@ -1,0 +1,36 @@
+namespace API.Constants
+{
+    /// <summary>How long an answer is reused before it is read from SQL Server again, in milliseconds.</summary>
+    public static class CacheTimes
+    {
+        /// <summary>SQL Agent jobs list.</summary>
+        public const int AgentJobsMs = 10 * Durations.SecondMs;
+
+        /// <summary>Job id to job name, used to name Agent sessions.</summary>
+        public const int AgentJobNamesMs = 5 * Durations.MinuteMs;
+
+        /// <summary>Counts per error source.</summary>
+        public const int ErrorSourceStatsMs = 30 * Durations.SecondMs;
+
+        /// <summary>An error source whose table is not in the database is tried again after this long.</summary>
+        public const int MissingErrorSourceMs = 30 * Durations.MinuteMs;
+
+        /// <summary>An error source the login may not read is tried again after this long.</summary>
+        public const int DeniedErrorSourceMs = 5 * Durations.MinuteMs;
+
+        /// <summary>Login failures, one-day view: it feeds the new-error alerts, which check every 5 seconds.</summary>
+        public const int LoginFailuresDayMs = 4 * Durations.SecondMs;
+
+        /// <summary>Login failures, longer views: they read more log.</summary>
+        public const int LoginFailuresLongerMs = 60 * Durations.SecondMs;
+
+        /// <summary>Latest changes inside a date range.</summary>
+        public const int LatestChangesRangeMs = 20 * Durations.SecondMs;
+
+        /// <summary>Deadlock reports.</summary>
+        public const int DeadlocksMs = 60 * Durations.SecondMs;
+
+        /// <summary>Where the audit writes its files.</summary>
+        public const int AuditFileLookupMs = 5 * Durations.MinuteMs;
+    }
+}

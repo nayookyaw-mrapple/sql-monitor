@@ -21,36 +21,16 @@ namespace API.Services
     /// </summary>
     public static class Outcomes
     {
-        /// <summary>Seen in the newest sample: still executing.</summary>
-        public const string Running = "running";
-
-        /// <summary>The job step it ran in succeeded.</summary>
-        public const string Ok = "ok";
-
-        /// <summary>Deadlock victim, or the job step it ran in failed.</summary>
-        public const string Failed = "failed";
-
-        /// <summary>The job step it ran in was retried or cancelled.</summary>
-        public const string Warning = "warning";
-
-        /// <summary>It ended, and SQL Server kept no record of how.</summary>
-        public const string Unknown = "unknown";
-
-        /// <summary>The values the Result filter accepts.</summary>
-        public static readonly string[] FilterKeys = { Failed, Warning, Ok, Unknown };
-
-        private const string StepMarker = " · step ";
-
         /// <summary>How the history names an Agent job step ("Job name · step 3").</summary>
-        public static string JobName(string job, long step) => $"{job}{StepMarker}{step.ToString(CultureInfo.InvariantCulture)}";
+        public static string JobName(string job, long step) => $"{job}{OutcomeKeys.JobStepMarker}{step.ToString(CultureInfo.InvariantCulture)}";
 
         /// <summary>"Job name · step 3" split into name and step.</summary>
         public static (string Job, long Step)? JobStep(string? jobName)
         {
             if (string.IsNullOrEmpty(jobName)) return null;
-            var at = jobName.LastIndexOf(StepMarker, StringComparison.Ordinal);
+            var at = jobName.LastIndexOf(OutcomeKeys.JobStepMarker, StringComparison.Ordinal);
             if (at <= 0) return null;
-            return long.TryParse(jobName.AsSpan(at + StepMarker.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var step)
+            return long.TryParse(jobName.AsSpan(at + OutcomeKeys.JobStepMarker.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var step)
                 ? (jobName.Substring(0, at), step)
                 : null;
         }
@@ -66,17 +46,17 @@ namespace API.Services
             var message = string.IsNullOrWhiteSpace(run.Message) ? "" : " Agent message: " + run.Message.Trim();
             return run.Status switch
             {
-                1 => new Outcome(Ok, "Job step succeeded", when + " The step finished without an error, so this statement did too."),
-                0 => new Outcome(Failed, "Job step failed", when + " The step failed. This statement is one of those seen in it, not necessarily the one that failed; the message names the error." + message),
-                2 => new Outcome(Warning, "Job step retried", when + " The step failed and Agent retried it." + message),
-                3 => new Outcome(Warning, "Job step cancelled", when + " The step was cancelled." + message),
-                _ => new Outcome(Warning, "Job step ended", when + " Agent recorded an outcome this page does not know (" + run.Status.ToString(CultureInfo.InvariantCulture) + ")." + message),
+                1 => new Outcome(OutcomeKeys.Ok, "Job step succeeded", when + " The step finished without an error, so this statement did too."),
+                0 => new Outcome(OutcomeKeys.Failed, "Job step failed", when + " The step failed. This statement is one of those seen in it, not necessarily the one that failed; the message names the error." + message),
+                2 => new Outcome(OutcomeKeys.Warning, "Job step retried", when + " The step failed and Agent retried it." + message),
+                3 => new Outcome(OutcomeKeys.Warning, "Job step cancelled", when + " The step was cancelled." + message),
+                _ => new Outcome(OutcomeKeys.Warning, "Job step ended", when + " Agent recorded an outcome this page does not know (" + run.Status.ToString(CultureInfo.InvariantCulture) + ")." + message),
             };
         }
 
         /// <summary>The outcome of a request whose session was a deadlock victim.</summary>
         public static Outcome ForVictim(DeadlockVictim victim) => new(
-            Failed,
+            OutcomeKeys.Failed,
             "Deadlock victim",
             $"SQL Server chose this session as the deadlock victim at {Serialize.FormatDate(victim.At)} and rolled its transaction back."
             + (string.IsNullOrEmpty(victim.Objects) ? "" : $" Objects involved: {victim.Objects}."));
@@ -88,19 +68,19 @@ namespace API.Services
         public static Outcome Unrecorded(Row row, DateTime? lastPoll)
         {
             var lastSeen = Time(row.GetValueOrDefault("lastSeen"));
-            if (row.GetValueOrDefault("capture") as string == "running" && lastPoll is { } poll && lastSeen >= poll.AddSeconds(-1))
-                return new Outcome(Running, "Running", "Still executing when the server was last sampled.");
+            if (row.GetValueOrDefault("capture") as string == "running" && lastPoll is { } poll && lastSeen >= poll.AddSeconds(-OutcomeMatching.RunningWithinSeconds))
+                return new Outcome(OutcomeKeys.Running, "Running", "Still executing when the server was last sampled.");
 
             if (JobStep(row.GetValueOrDefault("jobName") as string) != null)
             {
                 return new Outcome(
-                    Unknown,
+                    OutcomeKeys.Unknown,
                     "Not recorded",
                     "This ran in a SQL Agent job step, but no finished run of that step was recorded for this time: the step has not finished yet, or it ran before results were being saved and Agent has since deleted that history.");
             }
 
             return new Outcome(
-                Unknown,
+                OutcomeKeys.Unknown,
                 "Not recorded",
                 "The statement ended, but SQL Server keeps no record of whether a statement succeeded or failed. A failure would show on the Errors page only if the application logged it.");
         }
@@ -114,9 +94,6 @@ namespace API.Services
     /// </summary>
     public sealed class OutcomeRecorder
     {
-        private const int PollMs = 20_000;
-        private const int DeadlockEveryMs = 5 * 60_000;
-
         private readonly Db _db;
         private readonly MonitorConfig _config;
         private readonly HistoryStore _store;
@@ -172,9 +149,9 @@ namespace API.Services
             if (Js.ToLong(head["maxId"]) < after) after = 0;
 
             var rows = await _db.ReadQueryAsync(
-                $@"SELECT TOP (5000) h.instance_id AS id, j.name AS job, h.step_id AS step, h.run_status AS status, {ErrorSource.AgentTime} AS at,
+                $@"SELECT TOP ({SqlLimits.OutcomeJobSteps}) h.instance_id AS id, j.name AS job, h.step_id AS step, h.run_status AS status, {ErrorSource.AgentTime} AS at,
                           (h.run_duration / 10000 * 3600 + h.run_duration / 100 % 100 * 60 + h.run_duration % 100) AS seconds,
-                          LEFT(h.message, 1000) AS message
+                          LEFT(h.message, {SqlLimits.OutcomeMessageLength}) AS message
                    FROM msdb.dbo.sysjobhistory h
                    JOIN msdb.dbo.sysjobs j ON j.job_id = h.job_id
                    WHERE h.step_id > 0 AND h.run_status <> 4 AND h.instance_id > @after
@@ -183,7 +160,7 @@ namespace API.Services
 
             // run_status 4 is a step still in progress (replication and CDC agents log those): it has no outcome yet.
             // A quick statement is saved by the sampler a poll or two after it ended: leave runs that fresh for the next look.
-            var settled = now.AddMilliseconds(-(2 * _config.History.SampleMs + 10_000));
+            var settled = now.AddMilliseconds(-(2 * _config.History.SampleMs + Schedules.OutcomeSettleMs));
             var runs = new List<JobStepRun>();
             long position = after;
             foreach (var r in rows)
@@ -223,7 +200,7 @@ namespace API.Services
                     await ApplyJobRunsAsync(server, stop);
                     if (Js.NowMs() >= nextDeadlockMs)
                     {
-                        nextDeadlockMs = Js.NowMs() + DeadlockEveryMs;
+                        nextDeadlockMs = Js.NowMs() + Schedules.OutcomeDeadlocksEveryMs;
                         await ApplyDeadlocksAsync(server, stop);
                     }
                     lastError = null;
@@ -240,7 +217,7 @@ namespace API.Services
                 }
                 try
                 {
-                    await Task.Delay(lastError != null ? 60_000 : PollMs, stop);
+                    await Task.Delay(lastError != null ? Schedules.OutcomeRetryAfterErrorMs : Schedules.OutcomePollMs, stop);
                 }
                 catch (OperationCanceledException)
                 {

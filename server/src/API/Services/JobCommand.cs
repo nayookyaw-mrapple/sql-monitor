@@ -9,23 +9,6 @@ namespace API.Services
     /// </summary>
     public static class JobCommand
     {
-        private const string Name = @"(?:\[[^\]]+\]|[A-Za-z_#][\w$#]*)(?:\.(?:\[[^\]]+\]|[A-Za-z_#][\w$#]*)?){0,3}";
-
-        private static readonly Regex LineComment = new(@"--[^\r\n]*", RegexOptions.Compiled);
-        private static readonly Regex BlockComment = new(@"/\*.*?\*/", RegexOptions.Compiled | RegexOptions.Singleline);
-        private static readonly Regex Exec = new($@"\bEXEC(?:UTE)?\s+(?:@\w+\s*=\s*)?({Name})", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex FirstWord = new($@"^({Name})(?=\s|;|$)", RegexOptions.Compiled);
-        private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
-
-        /// <summary>A drive or network path inside double or single quotes (may hold spaces), then one without quotes.</summary>
-        private static readonly Regex[] Paths =
-        {
-            new(@"""((?:[A-Za-z]:\\|\\\\\w)[^""\r\n]+)""", RegexOptions.Compiled),
-            new(@"'((?:[A-Za-z]:\\|\\\\\w)[^'\r\n]+)'", RegexOptions.Compiled),
-            new(@"(?<![\w""'\\])((?:[A-Za-z]:\\|\\\\\w)[^\s""'<>|*?;,]*)", RegexOptions.Compiled),
-            new(@"(\\SSISDB\\[^""\r\n]+?\.dtsx)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
-        };
-
         /// <summary>Words that start a statement, so a command beginning with one is not a bare procedure call.</summary>
         private static readonly HashSet<string> Keywords = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -34,8 +17,6 @@ namespace API.Services
             "DROP", "GO", "THROW", "RETURN", "GRANT", "REVOKE", "DENY", "OPEN", "CLOSE", "FETCH", "DEALLOCATE", "COMMIT",
             "ROLLBACK", "SAVE", "KILL", "CHECKPOINT", "BULK", "AS", "LOGIN", "USER", "GOTO", "BREAK", "CONTINUE", "TRY",
         };
-
-        private const int MaxItems = 25;
 
         /// <summary>The Agent subsystem of a step in plain words.</summary>
         public static string Kind(string? subsystem) => (subsystem ?? "").ToUpperInvariant() switch
@@ -59,19 +40,19 @@ namespace API.Services
         {
             var found = new List<string>();
             if (string.IsNullOrWhiteSpace(command) || !string.Equals(subsystem, "TSQL", StringComparison.OrdinalIgnoreCase)) return found;
-            var text = LineComment.Replace(BlockComment.Replace(command, " "), " ").Trim();
+            var text = JobCommandPatterns.LineComment.Replace(JobCommandPatterns.BlockComment.Replace(command, " "), " ").Trim();
 
             void Add(string name)
             {
                 name = name.TrimEnd('.');
                 if (name.Length == 0 || Keywords.Contains(name)) return;
-                if (found.Count < MaxItems && !found.Contains(name, StringComparer.OrdinalIgnoreCase)) found.Add(name);
+                if (found.Count < Limits.JobCommandItems && !found.Contains(name, StringComparer.OrdinalIgnoreCase)) found.Add(name);
             }
 
             // "dbo.MyProc @x = 1" with no EXEC is a valid batch when the call comes first.
-            var first = FirstWord.Match(text);
+            var first = JobCommandPatterns.FirstWord.Match(text);
             if (first.Success) Add(first.Groups[1].Value);
-            foreach (Match m in Exec.Matches(text)) Add(m.Groups[1].Value);
+            foreach (Match m in JobCommandPatterns.Exec.Matches(text)) Add(m.Groups[1].Value);
             return found;
         }
 
@@ -80,7 +61,7 @@ namespace API.Services
         {
             var found = new List<string>();
             if (string.IsNullOrWhiteSpace(command)) return found;
-            foreach (var pattern in Paths)
+            foreach (var pattern in JobCommandPatterns.Paths)
             {
                 foreach (Match m in pattern.Matches(command))
                 {
@@ -88,7 +69,7 @@ namespace API.Services
                     if (path.Length < 4) continue;
                     // The quoted and unquoted patterns can both see the same path; keep the longest form.
                     if (found.Any(f => f.StartsWith(path, StringComparison.OrdinalIgnoreCase))) continue;
-                    if (found.Count < MaxItems) found.Add(path);
+                    if (found.Count < Limits.JobCommandItems) found.Add(path);
                 }
             }
             return found;
@@ -98,7 +79,7 @@ namespace API.Services
         public static string? Preview(string? command, int max)
         {
             if (string.IsNullOrWhiteSpace(command)) return null;
-            var line = Spaces.Replace(command, " ").Trim();
+            var line = JobCommandPatterns.Spaces.Replace(command, " ").Trim();
             return line.Length <= max ? line : line.Substring(0, max) + "…";
         }
     }

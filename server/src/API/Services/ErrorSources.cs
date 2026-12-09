@@ -93,7 +93,7 @@ namespace API.Services
                 {
                     ("Step", "CAST(h.step_id AS varchar(10)) + ' · ' + h.step_name"),
                     ("Step database", "s.database_name"),
-                    ("Step command", "LEFT(s.command, 4000)"),
+                    ("Step command", $"LEFT(s.command, {SqlLimits.TextLength})"),
                     ("Duration (hhmmss)", "h.run_duration"),
                     ("SQL severity", "h.sql_severity"),
                     ("Server", "h.server"),

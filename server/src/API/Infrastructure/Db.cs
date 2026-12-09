@@ -71,22 +71,6 @@ namespace API.Infrastructure
     /// </summary>
     public sealed class Db
     {
-        /// <summary>Application name of the monitor's own connections (the sampler leaves these out).</summary>
-        public const string AppName = "SQL Monitor (read-only)";
-
-        /// <summary>
-        /// Words that must never appear in SQL issued by this service. Every statement is built
-        /// from fixed templates in this codebase, so this is a last line of defence that keeps the
-        /// backend strictly read-only even though the DB login itself has write rights.
-        /// </summary>
-        private static readonly Regex Forbidden = new(
-            @"\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|EXEC|EXECUTE|GRANT|REVOKE|DENY|BACKUP|RESTORE|DBCC|SHUTDOWN|KILL|OPENROWSET|OPENQUERY|OPENDATASOURCE|BULK|INTO)\b",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        private static readonly Regex Bracketed = new(@"\[[^\]]*\]", RegexOptions.Compiled);
-        private static readonly Regex StringLiteral = new(@"'(?:[^']|'')*'", RegexOptions.Compiled);
-        private static readonly Regex StartsWithSelect = new(@"^\s*(SELECT|WITH)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
         /// <summary>
         /// Fixed preamble prepended to every batch. Both keys are always (re)set — to NULL when no
         /// context is given — so a pooled connection can never carry another request's Site/Season.
@@ -110,8 +94,8 @@ namespace API.Infrastructure
         public static void AssertReadOnly(string text)
         {
             // Strip bracketed identifiers and string literals before checking keywords.
-            var stripped = StringLiteral.Replace(Bracketed.Replace(text, "[]"), "''");
-            if (!StartsWithSelect.IsMatch(stripped) || stripped.Contains(';') || Forbidden.IsMatch(stripped))
+            var stripped = GuardPatterns.StringLiteral.Replace(GuardPatterns.Bracketed.Replace(text, "[]"), "''");
+            if (!GuardPatterns.StartsWithSelect.IsMatch(stripped) || stripped.Contains(';') || GuardPatterns.Forbidden.IsMatch(stripped))
                 throw new InvalidOperationException("Refused to run a non read-only statement");
         }
 
@@ -136,7 +120,7 @@ namespace API.Infrastructure
                     Encrypt = _config.Db.Encrypt,
                     TrustServerCertificate = _config.Db.TrustServerCertificate,
                     ApplicationIntent = ApplicationIntent.ReadOnly,
-                    ApplicationName = AppName,
+                    ApplicationName = AppNames.SqlClient,
                     ConnectTimeout = 30,
                     MaxPoolSize = 10,
                     MinPoolSize = 0,
@@ -231,7 +215,7 @@ namespace API.Infrastructure
         public Task<List<Row>> ReadErrorLogAsync(string server, int logNumber, string search, DateTime from, CancellationToken signal) =>
             RunFixedAsync(server, ErrorLogRead, signal,
                 new SqlParameter("@log", SqlDbType.Int) { Value = logNumber },
-                new SqlParameter("@search", SqlDbType.NVarChar, 255) { Value = search },
+                new SqlParameter("@search", SqlDbType.NVarChar, Limits.ErrorLogSearchLength) { Value = search },
                 new SqlParameter("@from", SqlDbType.DateTime) { Value = from });
 
         /// <summary>The error log files SQL Server keeps on <paramref name="server"/>: number, date last written, size.</summary>
@@ -246,7 +230,7 @@ namespace API.Infrastructure
                 await connection.OpenAsync(signal);
                 await using var command = connection.CreateCommand();
                 command.CommandText = text;
-                command.CommandTimeout = 120;
+                command.CommandTimeout = Limits.ErrorLogTimeoutSeconds;
                 command.Parameters.AddRange(parameters);
 
                 var rows = new List<Row>();

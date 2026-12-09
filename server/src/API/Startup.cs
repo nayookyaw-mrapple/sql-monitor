@@ -16,8 +16,6 @@ namespace API
     /// </summary>
     public class Startup
     {
-        private const string CorsPolicy = "CorsPolicy";
-
         /// <summary>
         /// Initializes a new instance of the <see cref="Startup"/> class.
         /// </summary>
@@ -53,7 +51,7 @@ namespace API
 
             services.AddCors(options =>
             {
-                options.AddPolicy(CorsPolicy, builder =>
+                options.AddPolicy(AppNames.CorsPolicy, builder =>
                 {
                     var corsOrigin = Configuration["CORS_ORIGIN"] ?? "http://localhost:4300";
                     builder
@@ -68,7 +66,7 @@ namespace API
             {
                 options.SwaggerDoc("v1", new OpenApiInfo
                 {
-                    Title = Program.AppName,
+                    Title = AppNames.Api,
                     Version = "v1"
                 });
                 var xmlFilename = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
@@ -106,7 +104,7 @@ namespace API
         /// <param name="logger">The logger.</param>
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env, IHostApplicationLifetime lifetime, MonitorConfig config, ILogger<Startup> logger)
         {
-            app.UseCors(CorsPolicy);
+            app.UseCors(AppNames.CorsPolicy);
 
             // Read-only service: reject anything that is not a GET/HEAD/OPTIONS.
             app.UseMiddleware<ReadOnlyMiddleware>();

@@ -8,10 +8,6 @@ namespace API.Configuration
     /// </summary>
     public static class DotEnv
     {
-        private static readonly Regex Line = new(
-            @"^\s*(?:export\s+)?([\w.-]+)\s*=\s*(.*)?\s*$",
-            RegexOptions.Compiled);
-
         /// <summary>Parses the file; a missing file gives no settings.</summary>
         public static Dictionary<string, string?> Read(string path)
         {
@@ -22,7 +18,7 @@ namespace API.Configuration
             {
                 var line = raw.Trim();
                 if (line.Length == 0 || line[0] == '#') continue;
-                var m = Line.Match(line);
+                var m = RequestPatterns.Line.Match(line);
                 if (!m.Success) continue;
                 result[m.Groups[1].Value] = Unquote(m.Groups[2].Value.Trim());
             }

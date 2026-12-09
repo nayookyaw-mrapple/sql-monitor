@@ -57,11 +57,6 @@ namespace API.Services
         public static readonly HashSet<string> DateTypes = new() { "datetime", "datetime2", "smalldatetime", "date", "datetimeoffset" };
 
         private static readonly string[] PreferredSort = { "HistoryDateTime", "HistoryDate", "ModifiedDateTime", "DateModified", "CreatedDateTime", "CreateDateTime", "CreateDate" };
-        private static readonly Regex HistorySuffix = new("_?HistoryT$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex RlsSeasonSite = new("Season_and_Site", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex RlsSeason = new(@"Predicate_Season\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex RlsSite = new(@"Predicate_Site\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
         private readonly MonitorConfig _config;
         private readonly Db _db;
         private readonly TargetRegistry _targets;
@@ -104,7 +99,7 @@ namespace API.Services
             var idx = name.IndexOf('_');
             var module = idx > 0 ? name.Substring(0, idx) : "other";
             var rest = idx > 0 ? name.Substring(idx + 1) : name;
-            var trimmed = HistorySuffix.Replace(rest, "", 1);
+            var trimmed = CatalogPatterns.HistorySuffix.Replace(rest, "", 1);
             if (trimmed.Length > 0) rest = trimmed;
             return (module, rest);
         }
@@ -147,7 +142,7 @@ namespace API.Services
             foreach (var r in rlsTask.Result)
             {
                 var p = Js.Text(r["predicate"]) ?? "";
-                rlsBy[Key(r)] = RlsSeasonSite.IsMatch(p) ? "season_site" : RlsSeason.IsMatch(p) ? "season" : RlsSite.IsMatch(p) ? "site" : "other";
+                rlsBy[Key(r)] = CatalogPatterns.RlsSeasonSite.IsMatch(p) ? "season_site" : CatalogPatterns.RlsSeason.IsMatch(p) ? "season" : CatalogPatterns.RlsSite.IsMatch(p) ? "site" : "other";
             }
 
             var colsBy = new Dictionary<string, List<ColumnInfo>>();

@@ -33,8 +33,6 @@ namespace API.Services
         /// <summary>The background waits as a SQL list: 'A', 'B', …</summary>
         public static readonly string BackgroundWaitList = string.Join(", ", BackgroundWaits.Select(w => $"'{w}'"));
 
-        private static readonly Regex JobStep = new(@"Job (0x[0-9A-F]{32}) : Step (\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
         private static readonly Dictionary<string, string> ProcSorts = new()
         {
             ["total"] = "ps.total_elapsed_time",
@@ -67,7 +65,7 @@ namespace API.Services
 
         /// <summary>The statement currently executing inside a batch/procedure (from statement offsets).</summary>
         public static string Stmt(string text, string start, string end) =>
-            $"LEFT(SUBSTRING({text}, {start} / 2 + 1, (CASE WHEN {end} IN (-1, 0) THEN DATALENGTH({text}) ELSE {end} END - {start}) / 2 + 1), 4000)";
+            $"LEFT(SUBSTRING({text}, {start} / 2 + 1, (CASE WHEN {end} IN (-1, 0) THEN DATALENGTH({text}) ELSE {end} END - {start}) / 2 + 1), {SqlLimits.TextLength})";
 
         /* ---------------- Agent job names ---------------- */
 
@@ -75,7 +73,7 @@ namespace API.Services
         public async Task<Dictionary<string, string>> JobNamesAsync(string? server = null)
         {
             server ??= _targets.Current.Server;
-            if (_jobCache.TryGetValue(server, out var c) && Js.NowMs() - c.At < 5 * 60_000) return c.Map;
+            if (_jobCache.TryGetValue(server, out var c) && Js.NowMs() - c.At < CacheTimes.AgentJobNamesMs) return c.Map;
             var map = new Dictionary<string, string>();
             try
             {
@@ -95,7 +93,7 @@ namespace API.Services
         /// <summary>The Agent job (and step) a program name stands for, or null.</summary>
         public static string? JobNameOf(string? programName, Dictionary<string, string> jobs)
         {
-            var m = JobStep.Match(programName ?? "");
+            var m = ActivityPatterns.JobStep.Match(programName ?? "");
             if (!m.Success) return null;
             return jobs.TryGetValue(m.Groups[1].Value.ToUpperInvariant(), out var name) ? $"{name} · step {m.Groups[2].Value}" : null;
         }
@@ -125,7 +123,7 @@ namespace API.Services
                 $@"SELECT r.session_id AS sessionId, DB_NAME(CASE WHEN st.objectid IS NOT NULL THEN st.dbid ELSE r.database_id END) AS db, r.status, r.command,
                      CASE WHEN st.objectid IS NOT NULL THEN OBJECT_SCHEMA_NAME(st.objectid, st.dbid) + '.' + OBJECT_NAME(st.objectid, st.dbid) END AS procName,
                      {Stmt("st.text", "r.statement_start_offset", "r.statement_end_offset")} AS statement,
-                     LEFT(st.text, 4000) AS batchText,
+                     LEFT(st.text, {SqlLimits.TextLength}) AS batchText,
                      r.start_time AS startTime, r.total_elapsed_time AS elapsedMs, r.cpu_time AS cpuMs,
                      r.logical_reads AS logicalReads, r.reads, r.writes, r.row_count AS rowsAffected,
                      r.wait_type AS waitType, r.wait_time AS waitMs, r.wait_resource AS waitResource, r.last_wait_type AS lastWaitType,
@@ -142,24 +140,24 @@ namespace API.Services
                 new QueryOptions { Params = Params(), Signal = signal });
             // Every session that blocks someone (even when it is idle with an open transaction), with its last SQL.
             var blockersTask = _db.ReadQueryAsync(
-                @"SELECT s.session_id AS sessionId, s.status, DB_NAME(s.database_id) AS db, s.login_name AS loginName, s.host_name AS hostName,
+                $@"SELECT s.session_id AS sessionId, s.status, DB_NAME(s.database_id) AS db, s.login_name AS loginName, s.host_name AS hostName,
                      s.program_name AS programName, s.open_transaction_count AS openTransactions,
                      s.last_request_start_time AS lastRequestStart, s.last_request_end_time AS lastRequestEnd,
                      (SELECT COUNT(*) FROM sys.dm_exec_requests w WHERE w.blocking_session_id = s.session_id) AS blocking,
                      (SELECT NULLIF(MAX(rr.blocking_session_id), 0) FROM sys.dm_exec_requests rr WHERE rr.session_id = s.session_id) AS blockedBy,
-                     (SELECT TOP 1 LEFT(t.text, 4000) FROM sys.dm_exec_connections c CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
+                     (SELECT TOP 1 LEFT(t.text, {SqlLimits.TextLength}) FROM sys.dm_exec_connections c CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
                         WHERE c.session_id = s.session_id) AS lastSql
                    FROM sys.dm_exec_sessions s
                    WHERE s.session_id IN (SELECT r.blocking_session_id FROM sys.dm_exec_requests r WHERE r.blocking_session_id > 0 AND r.blocking_session_id <> r.session_id)",
                 new QueryOptions { Signal = signal });
             var transactionsTask = _db.ReadQueryAsync(
-                @"SELECT TOP (100) tst.session_id AS sessionId, s.status, DB_NAME(dt.database_id) AS db, at.name AS transactionName,
+                $@"SELECT TOP ({SqlLimits.OpenTransactions}) tst.session_id AS sessionId, s.status, DB_NAME(dt.database_id) AS db, at.name AS transactionName,
                      at.transaction_begin_time AS beganAt, DATEDIFF(second, at.transaction_begin_time, GETDATE()) AS openSeconds,
                      dt.database_transaction_log_bytes_used AS logBytes,
                      (SELECT COUNT(*) FROM sys.dm_tran_locks l WHERE l.request_session_id = tst.session_id) AS locks,
                      s.login_name AS loginName, s.host_name AS hostName, s.program_name AS programName,
                      s.last_request_end_time AS lastRequestEnd,
-                     (SELECT TOP 1 LEFT(t.text, 4000) FROM sys.dm_exec_connections c CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
+                     (SELECT TOP 1 LEFT(t.text, {SqlLimits.TextLength}) FROM sys.dm_exec_connections c CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
                         WHERE c.session_id = tst.session_id) AS lastSql
                    FROM sys.dm_tran_session_transactions tst
                    JOIN sys.dm_tran_active_transactions at ON at.transaction_id = tst.transaction_id
@@ -200,7 +198,7 @@ namespace API.Services
         public async Task<List<Row>> LockSummaryAsync(string scope, CancellationToken signal)
         {
             var rows = await _db.ReadQueryAsync(
-                @"SELECT TOP (500) x.sessionId, x.db, x.resourceType, x.mode, x.status, COUNT_BIG(*) AS locks,
+                $@"SELECT TOP ({SqlLimits.LockRows}) x.sessionId, x.db, x.resourceType, x.mode, x.status, COUNT_BIG(*) AS locks,
                      CASE WHEN x.dbId = DB_ID() AND x.objectId IS NOT NULL THEN OBJECT_SCHEMA_NAME(x.objectId) + '.' + OBJECT_NAME(x.objectId)
                           WHEN x.resourceType = 'OBJECT' THEN OBJECT_SCHEMA_NAME(x.objectId, x.dbId) + '.' + OBJECT_NAME(x.objectId, x.dbId) END AS objectName,
                      s.login_name AS loginName, s.program_name AS programName, s.status AS sessionStatus
@@ -271,10 +269,10 @@ namespace API.Services
         public async Task<object> DeadlocksAsync(string scope, bool refresh, CancellationToken signal)
         {
             var server = _targets.Current.Server;
-            if (!_deadlockCache.TryGetValue(server, out var c) || refresh || Js.NowMs() - c.At > 60_000)
+            if (!_deadlockCache.TryGetValue(server, out var c) || refresh || Js.NowMs() - c.At > CacheTimes.DeadlocksMs)
             {
                 var rows = await _db.ReadQueryAsync(
-                    @"WITH f AS (
+                    $@"WITH f AS (
                         SELECT CAST(event_data AS xml) AS x
                         FROM sys.fn_xe_file_target_read_file(N'system_health*.xel', NULL, NULL, NULL)
                         WHERE object_name = N'xml_deadlock_report'
@@ -299,7 +297,7 @@ namespace API.Services
                         p.n.value('@isolationlevel', 'nvarchar(60)') AS isolation,
                         p.n.value('(executionStack/frame/@procname)[1]', 'nvarchar(400)') AS procName,
                         p.n.value('(executionStack/frame/@line)[1]', 'int') AS lineNumber,
-                        LEFT(LTRIM(RTRIM(p.n.value('(inputbuf)[1]', 'nvarchar(max)'))), 4000) AS inputBuffer,
+                        LEFT(LTRIM(RTRIM(p.n.value('(inputbuf)[1]', 'nvarchar(max)'))), {SqlLimits.TextLength}) AS inputBuffer,
                         STUFF((SELECT DISTINCT ', ' + r.o.value('@objectname', 'nvarchar(400)')
                                FROM d.g.nodes('deadlock/resource-list/*') r(o) WHERE r.o.value('@objectname', 'nvarchar(400)') IS NOT NULL
                                FOR XML PATH('')), 1, 2, '') AS objects
@@ -362,7 +360,7 @@ namespace API.Services
         {
             var order = ProcSorts.TryGetValue(sort, out var o) ? o : ProcSorts["total"];
             var rows = await _db.ReadQueryAsync(
-                $@"SELECT TOP (300) DB_NAME(ps.database_id) AS db,
+                $@"SELECT TOP ({SqlLimits.ProcedureStats}) DB_NAME(ps.database_id) AS db,
                      OBJECT_SCHEMA_NAME(ps.object_id, ps.database_id) + '.' + OBJECT_NAME(ps.object_id, ps.database_id) AS procName,
                      ps.type_desc AS type, ps.cached_time AS cachedAt, ps.last_execution_time AS lastRun,
                      ps.execution_count AS executions,

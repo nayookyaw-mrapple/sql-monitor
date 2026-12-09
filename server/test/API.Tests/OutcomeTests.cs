@@ -1,4 +1,5 @@
 using API.Configuration;
+using API.Constants;
 using API.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
@@ -81,28 +82,28 @@ namespace API.Tests
         [Fact]
         public void Seen_in_the_newest_sample_is_running()
         {
-            Assert.Equal(Outcomes.Running, Outcomes.Unrecorded(Sampled("running", "2026-12-09 12:00:00.000"), Poll).Key);
+            Assert.Equal(OutcomeKeys.Running, Outcomes.Unrecorded(Sampled("running", "2026-12-09 12:00:00.000"), Poll).Key);
         }
 
         [Fact]
         public void No_longer_seen_and_nothing_recorded_is_not_recorded()
         {
             var o = Outcomes.Unrecorded(Sampled("running", "2026-12-09 11:50:10.000"), Poll);
-            Assert.Equal(Outcomes.Unknown, o.Key);
+            Assert.Equal(OutcomeKeys.Unknown, o.Key);
             Assert.Equal("Not recorded", o.Label);
         }
 
         [Fact]
         public void A_finished_batch_is_never_running()
         {
-            Assert.Equal(Outcomes.Unknown, Outcomes.Unrecorded(Sampled("last", "2026-12-09 12:00:00.000"), Poll).Key);
+            Assert.Equal(OutcomeKeys.Unknown, Outcomes.Unrecorded(Sampled("last", "2026-12-09 12:00:00.000"), Poll).Key);
         }
 
         [Fact]
         public void An_agent_row_without_a_result_says_why()
         {
             var o = Outcomes.Unrecorded(Sampled("running", "2026-12-09 11:50:10.000", "Build · step 1"), Poll);
-            Assert.Equal(Outcomes.Unknown, o.Key);
+            Assert.Equal(OutcomeKeys.Unknown, o.Key);
             Assert.Contains("SQL Agent job step", o.Detail);
         }
 

@@ -6,9 +6,6 @@ namespace API.Infrastructure
     /// <summary>Turns database values into the plain values sent to the browser.</summary>
     public static class Serialize
     {
-        private static readonly Regex DateOnly = new(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled);
-        private static readonly Regex DateMinute = new(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$", RegexOptions.Compiled);
-
         /// <summary>Format a date in server-local wall-clock time (matches what SQL Server stored).</summary>
         public static string FormatDate(DateTime d) => d.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
 
@@ -61,8 +58,8 @@ namespace API.Infrastructure
         public static string IsoParam(string v, bool end = false)
         {
             var s = Js.ReplaceFirst(v.Trim(), " ", "T");
-            if (DateOnly.IsMatch(s)) return $"{s}T{(end ? "23:59:59.999" : "00:00:00")}";
-            if (DateMinute.IsMatch(s)) return $"{s}:{(end ? "59.999" : "00")}";
+            if (RequestPatterns.DateOnly.IsMatch(s)) return $"{s}T{(end ? "23:59:59.999" : "00:00:00")}";
+            if (RequestPatterns.DateMinute.IsMatch(s)) return $"{s}:{(end ? "59.999" : "00")}";
             return s;
         }
     }

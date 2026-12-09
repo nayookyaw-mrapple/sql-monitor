@@ -12,8 +12,6 @@ namespace API.Controllers
     [Produces("application/json")]
     public class ErrorsController : ControllerBase
     {
-        private static readonly string[] Severities = { "error", "warning", "info" };
-
         private readonly MonitorConfig _config;
         private readonly Db _db;
         private readonly ContextService _context;
@@ -54,10 +52,10 @@ namespace API.Controllers
             var page = Request.Page();
             var pageSize = Request.PageSize();
             // The merged view fetches (offset + size) rows from every source, so cap how deep it can page.
-            if (source is null && (long)page * pageSize > 10_000) throw new HttpError(400, "Choose a single source or narrow the date range to page this far back");
+            if (source is null && (long)page * pageSize > Limits.MergedErrorsDepth) throw new HttpError(400, "Choose a single source or narrow the date range to page this far back");
             var (from, to) = Request.DateRange();
             var severity = Request.Str("severity");
-            if (severity != null && !Severities.Contains(severity)) throw new HttpError(400, "Invalid severity");
+            if (severity != null && !AllowedValues.ErrorSeverities.Contains(severity)) throw new HttpError(400, "Invalid severity");
 
             var timer = Stopwatch.StartNew();
             var result = await _errors.QueryErrorsAsync(source, new ErrorFilters(from, to, Request.Str("search"), severity), ctx, page, pageSize, HttpContext.RequestAborted);

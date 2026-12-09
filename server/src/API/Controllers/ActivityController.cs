@@ -25,7 +25,7 @@ namespace API.Controllers
         [HttpGetOrHead("activity")]
         public IActionResult Activity()
         {
-            var limit = (int)Math.Min(1000, Math.Max(1, Request.Int("limit", 200)));
+            var limit = (int)Math.Min(Limits.ActivityRows, Math.Max(1, Request.Int("limit", Limits.ActivityDefaultRows)));
             var sinceId = Request.Int("sinceId", 0);
             return Ok(new { monitor = _monitor.Status(), events = _monitor.GetEvents(limit, sinceId) });
         }
@@ -35,10 +35,10 @@ namespace API.Controllers
         public async Task<IActionResult> LatestChanges()
         {
             var ctx = _context.From(Request);
-            var limit = (int)Math.Min(1000, Math.Max(1, Request.Int("limit", 100)));
+            var limit = (int)Math.Min(Limits.ActivityRows, Math.Max(1, Request.Int("limit", Limits.LatestChangesDefaultRows)));
             var module = Request.Str("module");
             var (from, to) = Request.DateRange();
-            static string? Cut(string? v) => v is null ? null : Js.Left(v, 200);
+            static string? Cut(string? v) => v is null ? null : Js.Left(v, Limits.LatestChangesFilterLength);
             var filter = new LatestFilter(Cut(Request.Str("action")), Cut(Request.Str("user")), Cut(Request.Str("table")));
             var timer = Stopwatch.StartNew();
             if (from is null && to is null)

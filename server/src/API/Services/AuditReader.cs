@@ -13,11 +13,6 @@ namespace API.Services
     /// </summary>
     public sealed class AuditReader
     {
-        private const int Batch = 5000;
-
-        /// <summary>Batches per poll, so catching up on a large backlog doesn't hold one long loop.</summary>
-        private const int MaxBatches = 20;
-
         private static readonly Dictionary<string, string> Actions = new()
         {
             ["IN"] = "INSERT",
@@ -58,7 +53,7 @@ namespace API.Services
         /// <summary>Where the audit writes its files: from HISTORY_AUDIT_FILE_PATTERN, or looked up by audit name (rechecked every 5 min).</summary>
         private async Task LocateAsync(string server, AuditState st)
         {
-            if (st.Found != null && st.LookedUp && Js.NowMs() - st.LastLookup < 5 * 60_000) return;
+            if (st.Found != null && st.LookedUp && Js.NowMs() - st.LastLookup < CacheTimes.AuditFileLookupMs) return;
             st.LastLookup = Js.NowMs();
             st.LookedUp = true;
             if (!string.IsNullOrEmpty(_config.History.AuditFilePattern))
@@ -114,7 +109,7 @@ namespace API.Services
                 HostName = Text(r, "host_name"),
                 ClientIp = Text(r, "client_ip"),
                 ProgramName = Text(r, "application_name"),
-                Statement = Text(r, "statement", 4000),
+                Statement = Text(r, "statement", Limits.AuditStatementLength),
             };
         }
 
@@ -131,7 +126,7 @@ namespace API.Services
                     Server = server,
                     Params = new[]
                     {
-                        P.Int("n", Batch),
+                        P.Int("n", Limits.AuditBatchRows),
                         P.NVarChar("pattern", 260, pattern),
                         P.NVarChar("file", 260, fileName),
                         P.BigInt("offset", offset is null ? null : Js.ParseInt(offset)),
@@ -146,7 +141,7 @@ namespace API.Services
             if (st.Found != true || string.IsNullOrEmpty(st.Pattern)) return;
 
             var pos = _store.GetAuditPosition(server);
-            for (var i = 0; i < MaxBatches; i++)
+            for (var i = 0; i < Limits.AuditBatchesPerPoll; i++)
             {
                 List<Row> rows;
                 try
@@ -173,7 +168,7 @@ namespace API.Services
                 var stuck = next.FileName == pos.FileName && next.Offset == pos.Offset;
                 pos = next;
                 _store.SetAuditPosition(server, pos.FileName, pos.Offset);
-                if (rows.Count < Batch || stuck) break;
+                if (rows.Count < Limits.AuditBatchRows || stuck) break;
             }
             st.LastReadAt = Serialize.FormatDate(DateTime.Now);
             st.LastError = null;

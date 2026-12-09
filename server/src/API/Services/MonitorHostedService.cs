@@ -49,8 +49,8 @@ namespace API.Services
 
             var work = new List<Task>
             {
-                EveryAsync(TimeSpan.FromMinutes(30), stoppingToken, () => _discovery.DiscoverTargetsAsync()),
-                EveryAsync(TimeSpan.FromMinutes(1), stoppingToken, () =>
+                EveryAsync(TimeSpan.FromMinutes(Schedules.DiscoverEveryMinutes), stoppingToken, () => _discovery.DiscoverTargetsAsync()),
+                EveryAsync(TimeSpan.FromMinutes(Schedules.StopIdleEveryMinutes), stoppingToken, () =>
                 {
                     _monitor.StopIdleTargets();
                     return Task.CompletedTask;
@@ -83,7 +83,7 @@ namespace API.Services
             }
 
             Prune();
-            work.Add(EveryAsync(TimeSpan.FromHours(1), stop, () =>
+            work.Add(EveryAsync(TimeSpan.FromHours(Schedules.PruneHistoryEveryHours), stop, () =>
             {
                 Prune();
                 return Task.CompletedTask;

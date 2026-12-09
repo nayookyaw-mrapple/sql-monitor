@@ -26,8 +26,8 @@ namespace API.Configuration
             }
             static List<string> Distinct(IEnumerable<string> items) => items.Distinct().ToList();
 
-            Port = Int("PORT", 3000);
-            CorsOrigin = Get("CORS_ORIGIN") ?? "http://localhost:4300";
+            Port = Int("PORT", ConfigDefaults.Port);
+            CorsOrigin = Get("CORS_ORIGIN") ?? ConfigDefaults.CorsOrigin;
 
             var windows = (Get("DB_AUTH") ?? "sql").ToLowerInvariant() == "windows";
             Db = new DbSettings
@@ -37,7 +37,7 @@ namespace API.Configuration
                 Password = windows ? "" : Required("DB_PASSWORD"),
                 Encrypt = (Get("DB_ENCRYPT") ?? "true") == "true",
                 TrustServerCertificate = (Get("DB_TRUST_SERVER_CERTIFICATE") ?? "true") == "true",
-                RequestTimeoutMs = Int("DB_REQUEST_TIMEOUT_MS", 300_000),
+                RequestTimeoutMs = Int("DB_REQUEST_TIMEOUT_MS", ConfigDefaults.DbRequestTimeoutMs),
             };
 
             Servers = Distinct(
@@ -53,26 +53,26 @@ namespace API.Configuration
                     .Select(s => s.Trim().ToLowerInvariant())
                     .Where(s => s.Length > 0));
 
-            TargetIdleMs = Int("TARGET_IDLE_MS", 60 * 60_000);
-            DefaultSiteId = Int("DEFAULT_SITE_ID", 1);
+            TargetIdleMs = Int("TARGET_IDLE_MS", ConfigDefaults.TargetIdleMs);
+            DefaultSiteId = Int("DEFAULT_SITE_ID", ConfigDefaults.DefaultSiteId);
             MsdbUser = !string.IsNullOrEmpty(Get("MSDB_USER")) ? Get("MSDB_USER")! : Get("DB_USER") ?? "";
             MsdbPassword = !string.IsNullOrEmpty(Get("MSDB_PASSWORD")) ? Get("MSDB_PASSWORD")! : Get("DB_PASSWORD") ?? "";
-            TablePattern = Get("TABLE_PATTERN") ?? "%HistoryT";
-            ActivityPollMs = Int("ACTIVITY_POLL_MS", 15_000);
-            CatalogRefreshMs = Int("CATALOG_REFRESH_MS", 10 * 60_000);
-            LastChangeScanMaxRows = Int("LAST_CHANGE_SCAN_MAX_ROWS", 1_000_000);
-            LastChangeRefreshMs = Int("LAST_CHANGE_REFRESH_MS", 15 * 60_000);
-            LargeTableRows = Int("LARGE_TABLE_ROWS", 1_000_000);
+            TablePattern = Get("TABLE_PATTERN") ?? ConfigDefaults.TablePattern;
+            ActivityPollMs = Int("ACTIVITY_POLL_MS", ConfigDefaults.ActivityPollMs);
+            CatalogRefreshMs = Int("CATALOG_REFRESH_MS", ConfigDefaults.CatalogRefreshMs);
+            LastChangeScanMaxRows = Int("LAST_CHANGE_SCAN_MAX_ROWS", ConfigDefaults.LastChangeScanMaxRows);
+            LastChangeRefreshMs = Int("LAST_CHANGE_REFRESH_MS", ConfigDefaults.LastChangeRefreshMs);
+            LargeTableRows = Int("LARGE_TABLE_ROWS", ConfigDefaults.LargeTableRows);
             ReadUncommitted = (Get("READ_UNCOMMITTED") ?? "true") == "true";
 
             History = new HistorySettings
             {
                 Servers = Distinct((Get("HISTORY_SERVERS") ?? "").Split(',').Select(s => s.Trim().ToUpperInvariant()).Where(s => s.Length > 0)),
-                DbPath = string.IsNullOrEmpty(Get("HISTORY_DB_PATH")) ? "data/history.db" : Get("HISTORY_DB_PATH")!,
-                SampleMs = Math.Max(1000, Int("HISTORY_SAMPLE_MS", 5000)),
-                AuditPollMs = Math.Max(5000, Int("HISTORY_AUDIT_POLL_MS", 30_000)),
-                RetentionDays = Math.Max(1, Int("HISTORY_RETENTION_DAYS", 30)),
-                AuditName = string.IsNullOrEmpty(Get("HISTORY_AUDIT_NAME")) ? "SQL_Monitor_Audit" : Get("HISTORY_AUDIT_NAME")!,
+                DbPath = string.IsNullOrEmpty(Get("HISTORY_DB_PATH")) ? ConfigDefaults.HistoryDbPath : Get("HISTORY_DB_PATH")!,
+                SampleMs = Math.Max(ConfigDefaults.HistorySampleMinMs, Int("HISTORY_SAMPLE_MS", ConfigDefaults.HistorySampleMs)),
+                AuditPollMs = Math.Max(ConfigDefaults.HistoryAuditPollMinMs, Int("HISTORY_AUDIT_POLL_MS", ConfigDefaults.HistoryAuditPollMs)),
+                RetentionDays = Math.Max(ConfigDefaults.HistoryRetentionMinDays, Int("HISTORY_RETENTION_DAYS", ConfigDefaults.HistoryRetentionDays)),
+                AuditName = string.IsNullOrEmpty(Get("HISTORY_AUDIT_NAME")) ? ConfigDefaults.HistoryAuditName : Get("HISTORY_AUDIT_NAME")!,
                 AuditFilePattern = Get("HISTORY_AUDIT_FILE_PATTERN") ?? "",
             };
         }
