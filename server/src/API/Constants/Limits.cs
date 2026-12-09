@@ -15,6 +15,12 @@ namespace API.Constants
         /// <summary>Most rows one history export can hold.</summary>
         public const int HistoryExportRows = 20_000;
 
+        /// <summary>Replication: errors sent to the page.</summary>
+        public const int ReplicationErrors = 100;
+
+        /// <summary>History: most application cards sent for one filter.</summary>
+        public const int HistoryAppCards = 60;
+
         /// <summary>The merged errors view reads (page × size) rows from every source, so it pages no deeper than this.</summary>
         public const int MergedErrorsDepth = 10_000;
 

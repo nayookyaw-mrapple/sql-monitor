@@ -617,7 +617,8 @@ namespace API.Services
 
         private static string Like(string v) => $"%{HistoryPatterns.LikeSpecial.Replace(v, m => "\\" + m.Value)}%";
 
-        private HistoryPage Page(string table, string timeCol, string[] searchCols, string[] whoCols, string select, HistoryFilter f)
+        /// <summary>The WHERE clause and its values for a filter. <paramref name="withApp"/> false leaves the app choice out.</summary>
+        private static (string Sql, List<object?> Args) Where(string table, string timeCol, string[] searchCols, string[] whoCols, HistoryFilter f, bool withApp = true)
         {
             var where = new List<string> { "server = ?" };
             var args = new List<object?> { f.Server };
@@ -676,12 +677,17 @@ namespace API.Services
                 where.Add("COALESCE(login_name, '') <> ? COLLATE NOCASE");
                 args.Add(f.NotLogin);
             }
-            if (!string.IsNullOrEmpty(f.App))
+            if (withApp && !string.IsNullOrEmpty(f.App))
             {
                 where.Add("app = ? COLLATE NOCASE");
                 args.Add(f.App);
             }
-            var whereSql = string.Join(" AND ", where);
+            return (string.Join(" AND ", where), args);
+        }
+
+        private HistoryPage Page(string table, string timeCol, string[] searchCols, string[] whoCols, string select, HistoryFilter f)
+        {
+            var (whereSql, args) = Where(table, timeCol, searchCols, whoCols, f);
             lock (_sync)
             {
                 var d = Open();
@@ -695,11 +701,51 @@ namespace API.Services
         }
 
         /// <summary>A page of the sampled activity log, newest first.</summary>
+        private static readonly string[] SampledSearchCols = { "statement", "proc_name", "tables", "login_name", "host_name", "program_name", "job_name", "client_address" };
+        private static readonly string[] SampledWhoCols = { "login_name", "host_name", "program_name", "job_name", "client_address" };
+        private static readonly string[] AuditSearchCols = { "object_name", "statement", "login_name", "session_login", "db_user", "host_name", "client_ip", "program_name" };
+        private static readonly string[] AuditWhoCols = { "login_name", "session_login", "db_user", "host_name", "client_ip", "program_name" };
+
+        /// <summary>
+        /// How many rows each application has under a filter, busiest first, for the cards above the list.
+        /// The filter's own app choice is left out, so the other applications stay visible when one is picked.
+        /// "times" counts a quick query that was folded into one row once for every time it was seen.
+        /// </summary>
+        public object AppCounts(string kind, HistoryFilter f)
+        {
+            var sampled = kind == "sampled";
+            var (whereSql, args) = sampled
+                ? Where("sampled_activity", "first_seen", SampledSearchCols, SampledWhoCols, f, withApp: false)
+                : Where("audit_event", "event_time", AuditSearchCols, AuditWhoCols, f, withApp: false);
+            var times = sampled ? "SUM(CASE WHEN capture = 'last' THEN samples ELSE 1 END)" : "COUNT(*)";
+            lock (_sync)
+            {
+                var rows = All(
+                    Open(),
+                    $@"SELECT app, COUNT(*) AS rows, {times} AS times, MAX({(sampled ? "last_seen" : "event_time")}) AS lastSeen
+                       FROM {TableOf(kind)} WHERE {whereSql}
+                       GROUP BY app COLLATE NOCASE ORDER BY COUNT(*) DESC, app",
+                    args.ToArray());
+                var apps = rows
+                    .Where(r => r["app"] != null)
+                    .Take(Limits.HistoryAppCards)
+                    .Select(r => (object)new { app = Js.Str(r["app"]), rows = Js.ToLong(r["rows"]), times = Js.ToLong(r["times"]), lastSeen = Js.Str(r["lastSeen"]) })
+                    .ToList();
+                return new
+                {
+                    apps,
+                    appCount = rows.Count(r => r["app"] != null),
+                    unnamed = rows.Where(r => r["app"] == null).Sum(r => Js.ToLong(r["rows"])),
+                    total = rows.Sum(r => Js.ToLong(r["rows"])),
+                };
+            }
+        }
+
         public HistoryPage QuerySampled(HistoryFilter f) => Page(
             "sampled_activity",
             "first_seen",
-            new[] { "statement", "proc_name", "tables", "login_name", "host_name", "program_name", "job_name", "client_address" },
-            new[] { "login_name", "host_name", "program_name", "job_name", "client_address" },
+            SampledSearchCols,
+            SampledWhoCols,
             @"id, db, session_id AS sessionId, request_start AS requestStart, first_seen AS firstSeen, last_seen AS lastSeen, samples, action, command,
               proc_name AS procName, statement, tables, login_name AS loginName, host_name AS hostName, client_address AS clientAddress,
               program_name AS programName, job_name AS jobName, elapsed_ms AS elapsedMs, cpu_ms AS cpuMs, logical_reads AS logicalReads,
@@ -712,8 +758,8 @@ namespace API.Services
             var r = Page(
                 "audit_event",
                 "event_time",
-                new[] { "object_name", "statement", "login_name", "session_login", "db_user", "host_name", "client_ip", "program_name" },
-                new[] { "login_name", "session_login", "db_user", "host_name", "client_ip", "program_name" },
+                AuditSearchCols,
+                AuditWhoCols,
                 @"id, event_time AS eventTime, action, action_id AS actionId, succeeded, session_id AS sessionId, db, schema_name AS schemaName,
                   object_name AS objectName, class_type AS classType, login_name AS loginName, session_login AS sessionLogin, db_user AS dbUser,
                   host_name AS hostName, client_ip AS clientIp, program_name AS programName, statement, app",

@@ -86,6 +86,8 @@ namespace API
             services.AddSingleton<SqlActivityService>();
             services.AddSingleton<AgentJobService>();
             services.AddSingleton<LoginFailureService>();
+            services.AddSingleton<ReplicationService>();
+            services.AddSingleton<StorageService>();
             services.AddSingleton<HistoryStore>();
             services.AddSingleton<Sampler>();
             services.AddSingleton<AuditReader>();

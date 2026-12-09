@@ -30,6 +30,21 @@ namespace API.Constants
         /// <summary>Deadlock reports.</summary>
         public const int DeadlocksMs = 60 * Durations.SecondMs;
 
+        /// <summary>Replication health.</summary>
+        public const int ReplicationMs = 10 * Durations.SecondMs;
+
+        /// <summary>Disk and file space: volumes, files and TempDB.</summary>
+        public const int StorageMs = 30 * Durations.SecondMs;
+
+        /// <summary>Disk and file space: space used inside each database (one read per database).</summary>
+        public const int StorageUsedMs = 5 * Durations.MinuteMs;
+
+        /// <summary>Disk and file space: file growth events (reads the default trace files).</summary>
+        public const int StorageGrowthEventsMs = 5 * Durations.MinuteMs;
+
+        /// <summary>Disk and file space: backup sizes behind the growth trend.</summary>
+        public const int StorageTrendMs = 30 * Durations.MinuteMs;
+
         /// <summary>Where the audit writes its files.</summary>
         public const int AuditFileLookupMs = 5 * Durations.MinuteMs;
     }

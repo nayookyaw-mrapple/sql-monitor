@@ -226,6 +226,62 @@ so older runs are not available. Code: `server/src/API/Services/AgentJobService.
 outcome cell keeps the colour of its label on screen (failed red, retrying amber, running blue, succeeded green).
 Columns: `client/src/app/pages/agent-jobs/agent-jobs-export.ts`.
 
+## Replication health page
+
+Transactional replication on the selected database's server (`/replication`), for example MrApple → REPL MrApple
+on production. If the Log Reader or the Distribution agent stops, the subscriber goes stale and nothing reports
+an error; this page is where that shows.
+
+| Shown | Read from |
+| --- | --- |
+| Each agent: running or stopped, last report, last message, last error | `MSlogreader_agents` / `MSdistribution_agents` and their history tables in the distribution database; running state from `msdb.dbo.sysjobactivity` |
+| Latency (Log Reader + Distribution) and a 24-hour chart, one point per 10 minutes | `MSlogreader_history.delivery_latency`, `MSdistribution_history.current_delivery_latency` |
+| Commands waiting to be delivered | `MSdistribution_status` |
+| Canary: age of the newest row on both sides | `_Canary_<database>` in the publisher and subscriber database, when both are on this server. A job writes the time into it every minute, so this is the true end-to-end delay to the nearest minute. |
+| Recent errors (newest 100), with Excel / PDF export | `MSrepl_errors` |
+
+**Verdict.** Error: an agent job is not running or reported a failure, latency of 5 minutes or more, 500,000 or
+more commands waiting, or a canary row at the subscriber 10 minutes old. Warning: an agent retrying or silent for
+15 minutes, latency of 1 minute, 50,000 commands waiting, a canary row 3 minutes old, the canary job itself
+stopped, or an error in the last hour. The numbers are in `server/src/API/Constants/HealthThresholds.cs`.
+
+A server without a distribution database shows "No replication". **Not covered:** merge and snapshot replication,
+subscribers on another server (no canary comparison), and servers with no database in the database picker.
+The Distribution agent measures latency only when it delivers, so a quiet period shows its running average.
+
+Code: `ReplicationService`, `HealthController` (`api/replication`), `client/src/app/pages/replication`.
+
+## Disk and file space page
+
+Volumes, files and growth on the selected database's server (`/disk-space`).
+
+| Shown | Read from |
+| --- | --- |
+| Volumes: size, free space, how much is data, log and other files | `sys.master_files` with `sys.dm_os_volume_stats` |
+| Databases: data and log size, space used inside the data files, log in use and what the log is waiting on | `sys.databases`, `sys.allocation_units` of each database, the `Databases` performance counters |
+| Files: size, growth setting, size of the next growth | `sys.master_files` |
+| TempDB: user objects, internal objects, version store, log, and the sessions holding the most | `tempdb.sys.dm_db_file_space_usage`, `tempdb.sys.dm_db_session_space_usage` |
+| Growth events: automatic growth and shrink of files | The default trace (event classes 92 to 95) |
+| Growth per day and "full in" | Full backup sizes in `msdb.dbo.backupset` |
+
+**Growth and "full in".** A full backup is as large as the data in use, so the slope of the backup sizes over the
+last 30 days is the growth per day (it needs at least 5 backups covering 7 days). A volume is "full in" its free
+space plus the room inside the growing databases' files, divided by their growth. Shrinking databases are left
+out, because a file does not give space back to the volume by itself. Log volumes get no forecast. A step change,
+such as a one-off load, tilts the slope for 30 days, so read the forecast next to the 60-day line in the table.
+
+**Verdict.** Error: a volume under 8% free, or full in under 30 days. Warning: under 15% free, full in under
+90 days, or a log of 1 GB or more that is 80% in use. Note: a file over 10 GB that grows by a percentage, because
+its next growth is one very large step.
+
+**Limits.** The default trace is five small files that SQL Server overwrites: on production it covered about five
+hours when this was written, and the page says how far back it goes. Space used inside a database is unknown where
+the login cannot open it. Databases are read every 30 seconds, used space and growth events every 5 minutes, the
+backup history every 30 minutes; Refresh reads everything again.
+
+Each of Databases, Files and Growth events exports to Excel and PDF through the shared dialog.
+Code: `StorageService`, `HealthController` (`api/disk-space`), `client/src/app/pages/disk-space`.
+
 ## Procedure usage page
 
 Every procedure of the database: when it was last used and by whom (login, app or Agent job, host). Latest used / least recently used / no use recorded. "When" is the later of SQL Server's last-run time and the history; "by whom" comes from the history only, so it needs the server in `HISTORY_SERVERS` and goes back only as far as the history does.
@@ -258,6 +314,14 @@ SQL Monitor writes to; nothing is written to SQL Server. Rows are deleted after 
 | History (sampled) | Every `HISTORY_SAMPLE_MS` (5 s): what is running, plus the last batch each connected session finished since the previous poll | **No.** Quick queries are caught from the session afterwards, but only the newest batch per session per poll, and a session that connects, runs and disconnects between two polls is never seen. |
 | Audit history | SQL Server Audit files, read with `sys.fn_get_audit_file` every `HISTORY_AUDIT_POLL_MS` (30 s) | **Yes**, for the audited databases: every INSERT / UPDATE / DELETE / EXECUTE with login, host, app, object and statement. |
 
+- **By app.** At the top of both tabs: one card per application with its number of rows for the selected period
+  and filters, a donut of the shares and a bar chart of rows per app. Click a card, slice, legend entry or bar to
+  show only that app; click it again to clear. The app filter itself is left out of the counts, so the others stay
+  visible while one is picked. The eight busiest apps each get a colour and keep it while they stay among the
+  eight; the rest are grey and form one "Other" slice, because more colours than that cannot be told apart.
+  "Show all" lists every app as a card and a bar. "Seen N×" counts a repeated quick query once for every time it
+  was seen, where the list folds it into one row. Colours: `client/src/app/constants/charts.ts`;
+  data: `api/history/{kind}/app-counts`.
 - **Which servers:** `HISTORY_SERVERS` in `server/.env` (comma-separated, each also in `DB_SERVERS`). Empty = off.
   To add a server later, add its name and restart.
 - **Always on:** unlike the rest of the app, the sampler and audit reader run all the time for those servers, even

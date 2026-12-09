@@ -1,0 +1,184 @@
+/* One series only, so one colour: a blue that is not one of the status colours. */
+:host {
+  --series: #257de0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :host {
+    --series: #338ced;
+  }
+}
+
+.verdict {
+  border-left: 4px solid var(--border);
+
+  &.verdict-ok {
+    border-left-color: var(--pos);
+  }
+
+  &.verdict-warning {
+    border-left-color: var(--warn-text);
+  }
+
+  &.verdict-error {
+    border-left-color: var(--neg);
+  }
+}
+
+.verdict-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.issues {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    margin: 4px 0;
+  }
+
+  .sev {
+    margin-right: 6px;
+  }
+}
+
+.stat-text {
+  font-size: 18px;
+  line-height: 1.75;
+}
+
+.stat-value.warn {
+  color: var(--warn-text);
+}
+
+.stat-value.bad,
+.bad {
+  color: var(--neg);
+}
+
+.agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 16px;
+}
+
+.agent-what {
+  margin-bottom: 10px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 6px 12px;
+  margin: 0;
+
+  dt {
+    color: var(--muted);
+    font-size: 12px;
+    padding-top: 2px;
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.chart-wrap {
+  position: relative;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.grid-line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.base-line {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.axis-text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.series-line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.series-dot {
+  fill: var(--series);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.cross-line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 6px;
+  transform: translateX(12px);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+  pointer-events: none;
+  white-space: nowrap;
+
+  &.flip {
+    transform: translateX(calc(-100% - 12px));
+  }
+}
+
+.chart-table {
+  margin-top: 6px;
+
+  summary {
+    cursor: pointer;
+  }
+
+  .table-wrap {
+    max-height: 260px;
+    overflow: auto;
+    margin-top: 6px;
+  }
+}
+
+.chart-note {
+  margin: 8px 0 0;
+}
+
+.err-lines {
+  min-width: 420px;
+
+  .sev {
+    margin-right: 4px;
+  }
+
+  div {
+    margin: 2px 0;
+    overflow-wrap: anywhere;
+  }
+}

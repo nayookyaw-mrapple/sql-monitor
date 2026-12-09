@@ -1,0 +1,305 @@
+<div class="page-head">
+  <div>
+    <h1>Disk and file space</h1>
+    <p class="muted">
+      Volumes, data and log files, TempDB and file growth on <strong>{{ ctx.target()?.server }}</strong>, with how long the space lasts
+      where there is a trend. Read from SQL Server's own views, the default trace and the backup history. Nothing is changed; no file is
+      grown or shrunk.
+    </p>
+  </div>
+  <div class="toolbar">
+    <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load(true)" />
+  </div>
+</div>
+
+@if (error(); as e) {
+  <div class="banner error">{{ e }}</div>
+}
+
+@if (data(); as d) {
+  @if (!d.available) {
+    <div class="banner warn"><span><strong>Disk space could not be read on {{ d.server }}:</strong> {{ d.reason }}</span></div>
+  } @else {
+    <section class="card verdict" [class.verdict-ok]="d.health === 'ok'" [class.verdict-warning]="d.health === 'warning'" [class.verdict-error]="d.health === 'error'">
+      <div class="verdict-head">
+        <span class="sev" [class]="healthClass[d.health ?? 'ok']">{{ healthLabel[d.health ?? 'ok'] }}</span>
+        <span class="muted small">Read {{ d.checkedAt?.slice(0, 19) }} (server time)</span>
+      </div>
+      @if ((d.issues ?? []).length === 0) {
+        <div>Every volume has room and no log is close to full.</div>
+      } @else {
+        <ul class="issues">
+          @for (i of d.issues; track $index) {
+            <li><span class="sev" [class]="healthClass[i.severity]">{{ i.severity === 'info' ? 'note' : i.severity }}</span> {{ i.text }}</li>
+          }
+        </ul>
+      }
+    </section>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">Databases</div>
+        <div class="stat-value">{{ totals().count }}</div>
+        <div class="stat-foot">{{ size(totals().dataMb) }} data · {{ size(totals().logMb) }} log</div>
+      </div>
+      @if (tightest(); as v) {
+        <div class="stat">
+          <div class="stat-label">Least room</div>
+          <div class="stat-value" [class]="volumeLevel(v)">{{ v.mount }} {{ v.freePercent }}% free</div>
+          <div class="stat-foot">{{ size(v.freeMb) }} of {{ size(v.totalMb) }}{{ v.daysUntilFull !== null ? ' · full in ' + daysText(v.daysUntilFull) : '' }}</div>
+        </div>
+      }
+      @if (d.tempdb; as t) {
+        <div class="stat">
+          <div class="stat-label">TempDB in use</div>
+          <div class="stat-value">{{ t.usedPercent }}%</div>
+          <div class="stat-foot">{{ size(t.totalMb - t.freeMb) }} of {{ size(t.totalMb) }} data files</div>
+        </div>
+      }
+      <div class="stat">
+        <div class="stat-label">File growth events</div>
+        <div class="stat-value">{{ d.growthEvents?.length ?? 0 }}</div>
+        <div class="stat-foot">{{ d.growthEvents?.length ? 'latest ' + (d.growthEvents![0].at | ago) + ' · ' : 'none ' }}{{ d.growthEventsFrom ? 'since ' + d.growthEventsFrom.slice(0, 16) : 'in the default trace' }}</div>
+      </div>
+    </div>
+
+    <div class="volumes">
+      @for (v of d.volumes; track v.mount) {
+        <section class="card volume">
+          <div class="card-head">
+            <strong>{{ v.mount }} <span class="muted">{{ v.label }}</span></strong>
+            <span class="vol-free" [class]="volumeLevel(v)">{{ v.freePercent }}% free</span>
+          </div>
+          <div
+            class="vol-bar"
+            role="img"
+            [attr.aria-label]="v.mount + ': ' + size(v.dataMb) + ' data files, ' + size(v.logMb) + ' log files, ' + size(v.otherMb) + ' other files, ' + size(v.freeMb) + ' free of ' + size(v.totalMb)"
+          >
+            @if (v.dataMb > 0) {<span class="seg-data" [style.width.%]="share(v.dataMb, v.totalMb)" [title]="'Data files: ' + size(v.dataMb)"></span>}
+            @if (v.logMb > 0) {<span class="seg-log" [style.width.%]="share(v.logMb, v.totalMb)" [title]="'Log files: ' + size(v.logMb)"></span>}
+            @if (v.otherMb > 0) {<span class="seg-other" [style.width.%]="share(v.otherMb, v.totalMb)" [title]="'Other files on the volume: ' + size(v.otherMb)"></span>}
+          </div>
+          <div class="vol-legend small">
+            <span><i class="key seg-data"></i>Data {{ size(v.dataMb) }}</span>
+            <span><i class="key seg-log"></i>Log {{ size(v.logMb) }}</span>
+            <span title="Everything on the volume that is not a SQL Server data or log file: backups, snapshots, Windows, other programs"><i class="key seg-other"></i>Other {{ size(v.otherMb) }}</span>
+            <span><i class="key seg-free"></i>Free {{ size(v.freeMb) }}</span>
+          </div>
+          <div class="small vol-foot">
+            {{ size(v.totalMb) }} in total · {{ v.files }} SQL Server files
+            @if (v.growthMbPerDay !== null) {
+              <div [title]="'Growing: ' + v.growingDatabases.join(', ')">
+                Growing {{ size(v.growthMbPerDay) }} a day ({{ v.growingDatabases.length }} {{ v.growingDatabases.length === 1 ? 'database' : 'databases' }})
+                @if (v.daysUntilFull !== null) {
+                  · <strong [class]="volumeLevel(v)">full in {{ daysText(v.daysUntilFull) }}</strong>
+                } @else {
+                  · full later than 5 years from now
+                }
+              </div>
+            } @else {
+              <div class="muted">No growth trend for this volume</div>
+            }
+          </div>
+        </section>
+      }
+    </div>
+
+    <div class="sub-toolbar">
+      <div class="tabs inline-tabs">
+        <button type="button" [class.active]="tab() === 'databases'" (click)="tab.set('databases')">Databases ({{ d.databases?.length ?? 0 }})</button>
+        <button type="button" [class.active]="tab() === 'files'" (click)="tab.set('files')">Files ({{ files().length }})</button>
+        <button type="button" [class.active]="tab() === 'tempdb'" (click)="tab.set('tempdb')">TempDB</button>
+        <button type="button" [class.active]="tab() === 'growth'" (click)="tab.set('growth')">Growth events ({{ d.growthEvents?.length ?? 0 }})</button>
+      </div>
+      @if (tab() !== 'tempdb') {
+        <input type="search" placeholder="Search database, file, path…" [value]="search()" (input)="search.set($any($event.target).value)" style="flex: 1; max-width: 360px" />
+        <button type="button" class="btn" (click)="openExport()" [disabled]="exportCount() === 0" title="Export what this tab shows to Excel or PDF, with a preview first">Export…</button>
+      }
+    </div>
+
+    @if (tab() === 'databases') {
+      @if (d.trendReason) {
+        <div class="banner warn small">The backup history could not be read, so there is no growth trend: {{ d.trendReason }}</div>
+      }
+      <section class="card flush">
+        <div class="table-wrap">
+          <table class="grid sql-grid usage-grid">
+            <thead>
+              <tr>
+                <th>Database</th>
+                <th class="num">Data files</th>
+                <th>Used inside the data files</th>
+                <th class="num">Log files</th>
+                <th>Log in use</th>
+                <th>Recovery</th>
+                <th class="num">Growth</th>
+                <th>Size, last 60 days</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (x of databases(); track x.name) {
+                <tr class="plain">
+                  <td>
+                    <strong>{{ x.name }}</strong>
+                    @if (x.state !== 'ONLINE') {<span class="sev sev-warning">{{ x.state }}</span>}
+                  </td>
+                  <td class="num nowrap">{{ size(x.dataMb) }}</td>
+                  <td class="meter-cell">
+                    @if (usedPercent(x); as p) {
+                      <div class="meter" [title]="size(x.dataUsedMb) + ' used, ' + size(x.dataMb - x.dataUsedMb!) + ' free inside the files'"><span class="seg-data" [style.width.%]="p"></span></div>
+                      <span class="small nowrap">{{ p }}% · {{ size(x.dataUsedMb) }}</span>
+                    } @else {
+                      <span class="muted small">{{ x.dataUsedMb === null ? 'not readable' : '0%' }}</span>
+                    }
+                  </td>
+                  <td class="num nowrap">{{ size(x.logMb) }}</td>
+                  <td class="meter-cell">
+                    @if (x.logUsedPercent !== null) {
+                      <div class="meter" [title]="size(x.logUsedMb) + ' of ' + size(x.logMb) + ' in use'"><span class="seg-log" [style.width.%]="x.logUsedPercent"></span></div>
+                      <span class="small nowrap">{{ x.logUsedPercent }}%</span>
+                      @if (x.logWait && x.logWait !== 'NOTHING') {
+                        <div class="muted small" title="What stops SQL Server from reusing the log (log_reuse_wait_desc)">waiting on {{ x.logWait }}</div>
+                      }
+                    } @else {
+                      <span class="muted small">—</span>
+                    }
+                  </td>
+                  <td class="small">{{ x.recovery }}</td>
+                  <td class="num nowrap" [title]="'Slope of the full backup sizes over the last ' + d.trendDays + ' days'">{{ growthText(x.growthMbPerDay) }}</td>
+                  <td>
+                    @if (sparkPath(x); as path) {
+                      <svg class="spark" [attr.viewBox]="'0 0 ' + spark.width + ' ' + spark.height" role="img" [attr.aria-label]="sparkTitle(x)">
+                        <title>{{ sparkTitle(x) }}</title>
+                        <path [attr.d]="path" />
+                      </svg>
+                    } @else {
+                      <span class="muted small">no backups to compare</span>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="8" class="empty">No database matches.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    @if (tab() === 'files') {
+      <section class="card flush">
+        <div class="table-wrap">
+          <table class="grid sql-grid usage-grid">
+            <thead>
+              <tr><th>Database</th><th>File</th><th>Type</th><th class="num">Size</th><th>Grows by</th><th class="num">Next growth</th><th>Path</th></tr>
+            </thead>
+            <tbody>
+              @for (f of files(); track f.db + f.name) {
+                <tr class="plain">
+                  <td>{{ f.db }}</td>
+                  <td class="mono small">{{ f.name }}</td>
+                  <td><span class="file-type"><i class="key" [class.seg-data]="f.type !== 'log'" [class.seg-log]="f.type === 'log'"></i>{{ f.type }}</span></td>
+                  <td class="num nowrap">{{ size(f.sizeMb) }}</td>
+                  <td class="nowrap">{{ f.growth }}{{ f.maxMb !== null ? ' up to ' + size(f.maxMb) : '' }}</td>
+                  <td class="num nowrap">{{ f.nextGrowthMb ? size(f.nextGrowthMb) : '—' }}</td>
+                  <td class="mono small">{{ f.path }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="7" class="empty">No file matches.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    @if (tab() === 'tempdb') {
+      @if (d.tempdb; as t) {
+        <div class="stats">
+          <div class="stat"><div class="stat-label">Data files</div><div class="stat-value">{{ size(t.totalMb) }}</div><div class="stat-foot">{{ size(t.freeMb) }} free · {{ t.files.length }} files</div></div>
+          <div class="stat"><div class="stat-label">User objects</div><div class="stat-value">{{ size(t.userMb) }}</div><div class="stat-foot">temp tables and table variables</div></div>
+          <div class="stat"><div class="stat-label">Internal objects</div><div class="stat-value">{{ size(t.internalMb) }}</div><div class="stat-foot">sorts, hashes and spools of running queries</div></div>
+          <div class="stat"><div class="stat-label">Version store</div><div class="stat-value">{{ size(t.versionStoreMb) }}</div><div class="stat-foot">row versions kept for snapshot isolation</div></div>
+          <div class="stat"><div class="stat-label">Log</div><div class="stat-value">{{ size(t.logUsedMb) }}</div><div class="stat-foot">in use of {{ size(t.logMb) }}</div></div>
+        </div>
+        <section class="card flush">
+          <div class="card-head pad"><strong>Sessions holding the most TempDB space right now</strong></div>
+          <div class="table-wrap">
+            <table class="grid sql-grid usage-grid">
+              <thead>
+                <tr><th class="num">Session</th><th>Login</th><th>Computer</th><th>Application</th><th>Status</th><th class="num">User objects</th><th class="num">Internal objects</th></tr>
+              </thead>
+              <tbody>
+                @for (s of t.sessions; track s.sessionId) {
+                  <tr class="plain">
+                    <td class="num">{{ s.sessionId }}</td>
+                    <td class="mono small">{{ s.login ?? '—' }}</td>
+                    <td>{{ s.host ?? '—' }}</td>
+                    <td class="small">{{ s.program ?? '—' }}</td>
+                    <td class="small">{{ s.status }}<div class="muted">{{ s.lastRequestAt | ago }}</div></td>
+                    <td class="num nowrap">{{ size(s.userMb) }}</td>
+                    <td class="num nowrap">{{ size(s.internalMb) }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="7" class="empty">No session holds 1 MB or more of TempDB right now.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
+
+    @if (tab() === 'growth') {
+      @if (d.growthEventsReason) {
+        <div class="banner warn small">The default trace could not be read, so growth events are missing: {{ d.growthEventsReason }}</div>
+      }
+      @if (d.growthEventsFrom) {
+        <div class="banner info small">
+          <span>The default trace on this server currently goes back only to <strong>{{ d.growthEventsFrom.slice(0, 16) }}</strong> ({{ d.growthEventsFrom | ago }}). Growth events before that have already been overwritten by SQL Server.</span>
+        </div>
+      }
+      <section class="card flush">
+        <div class="table-wrap">
+          <table class="grid sql-grid usage-grid">
+            <thead>
+              <tr><th>When</th><th>Event</th><th>Database</th><th>File</th><th class="num">Size change</th><th class="num">Took</th><th>Caused by</th></tr>
+            </thead>
+            <tbody>
+              @for (e of growth(); track $index) {
+                <tr class="plain">
+                  <td class="nowrap" [title]="e.at">{{ e.at.slice(0, 19) }}<div class="muted small">{{ e.at | ago }}</div></td>
+                  <td><span class="sev" [class.sev-warning]="e.kind === 'grow'" [class.sev-info]="e.kind === 'shrink'">{{ e.fileType }} {{ e.kind }}</span></td>
+                  <td>{{ e.db ?? '—' }}</td>
+                  <td class="mono small">{{ e.file ?? '—' }}</td>
+                  <td class="num nowrap">{{ size(e.mb) }}</td>
+                  <td class="num nowrap">{{ e.ms === null ? '—' : (e.ms | number) + ' ms' }}</td>
+                  <td class="small">{{ e.app ?? '—' }}<div class="muted mono">{{ e.login }}</div></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="7" class="empty">No file grew or shrank in the time the default trace covers.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <p class="muted small">
+      <strong>How to read this.</strong> A database lives in data files and a log file; each file sits on a volume. A file that fills up
+      grows by its "grows by" setting, and stops everything that writes to it for as long as the growth takes, so many or large growth
+      events are worth fixing by sizing the file ahead. <strong>Used inside the data files</strong> is what the database really holds; the
+      rest of the file is room it can use before it must grow. <strong>Growth</strong> is the slope of the full backup sizes over the last
+      {{ d.trendDays }} days, because a full backup is as large as the data in use. <strong>Full in</strong> takes the free space of the
+      volume plus the room inside the growing databases' files, divided by their growth; databases that are shrinking are left out, since
+      a file does not give space back to the volume by itself. Log volumes get no forecast: log size follows log backups, not data growth.
+      <strong>Growth events</strong> come from the default trace, which SQL Server overwrites as it fills: on a busy server it covers hours, not days.
+    </p>
+  }
+} @else if (!error()) {
+  <div class="muted">Reading volumes and files…</div>
+}
+
+@if (exporting(); as x) {
+  <app-history-export [data]="x.data" [info]="x.info" (closed)="exporting.set(null)" />
+}

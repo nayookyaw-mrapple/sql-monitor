@@ -9,3 +9,4 @@ export * from './sql-activity';
 export * from './history';
 export * from './agent-jobs';
 export * from './login-failures';
+export * from './health';

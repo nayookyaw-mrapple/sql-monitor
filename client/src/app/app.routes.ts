@@ -18,6 +18,16 @@ export const routes: Routes = [
   { path: 'jobs', pathMatch: 'full', redirectTo: 'agent-jobs' },
   { path: 'agent-jobs', title: 'SQL Agent jobs · SQL Monitor', loadComponent: () => import('./pages/agent-jobs/agent-jobs').then((m) => m.AgentJobsPage) },
   {
+    path: 'replication',
+    title: 'Replication health · SQL Monitor',
+    loadComponent: () => import('./pages/replication/replication').then((m) => m.ReplicationPage),
+  },
+  {
+    path: 'disk-space',
+    title: 'Disk and file space · SQL Monitor',
+    loadComponent: () => import('./pages/disk-space/disk-space').then((m) => m.DiskSpacePage),
+  },
+  {
     path: 'procedures',
     title: 'Procedure usage · SQL Monitor',
     loadComponent: () => import('./pages/procedures/procedures').then((m) => m.Procedures),

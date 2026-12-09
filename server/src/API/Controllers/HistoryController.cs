@@ -125,6 +125,10 @@ namespace API.Controllers
         public IActionResult Logins(string kind) =>
             Ok(new { logins = _store.DomainLogins(Kind(kind), _targets.Current.Server, ScopeDb()) });
 
+        /// <summary>Rows per application under the current filters (for the cards above the list), busiest first.</summary>
+        [HttpGetOrHead("{kind}/app-counts")]
+        public IActionResult AppCounts(string kind) => Ok(_store.AppCounts(Kind(kind), Filter(1, 1)));
+
         /// <summary>Applications seen in the log (for the app dropdown), busiest first.</summary>
         [HttpGetOrHead("{kind}/apps")]
         public IActionResult Apps(string kind) =>

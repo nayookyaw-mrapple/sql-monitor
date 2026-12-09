@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ActivityEvent, AgentJobDetail, AgentJobs,AuditEvent, HistoryPage, HistoryQuery, HistoryStatus, SampledActivity, Deadlock, LockRow, ProcStat, ProcUsageResult,SqlLive, SqlScope, ErrorSourceStatus, ErrorsPage, ErrorsQuery, LatestChangeRow, LoginFailures, RecurringError, MonitorStatus, RowsPage, RowsQuery, Summary, TableDetail, TableSummary } from '../models';
+import { ActivityEvent, AgentJobDetail, AgentJobs,AuditEvent, HistoryAppCounts, HistoryPage, HistoryQuery, HistoryStatus, SampledActivity, Deadlock, LockRow, ProcStat, ProcUsageResult,SqlLive, SqlScope, ErrorSourceStatus, ErrorsPage, ErrorsQuery, LatestChangeRow, LoginFailures, RecurringError, MonitorStatus, ReplicationOverview, StorageOverview, RowsPage, RowsQuery, Summary, TableDetail, TableSummary } from '../models';
 import { ACTIVITY_LIMIT, LATEST_CHANGES_LIMIT } from '../constants';
 
 function params(obj: object): HttpParams {
@@ -107,6 +107,21 @@ export class ApiService {
   /** Domain logins seen in a history log, busiest first. */
   historyLogins(kind: 'sampled' | 'audit', scope: SqlScope): Observable<{ logins: { login: string; rows: number }[] }> {
     return this.http.get<{ logins: { login: string; rows: number }[] }>(`/api/history/${kind}/logins`, { params: params({ scope }) });
+  }
+
+  /** Replication agents, latency, backlog and errors of the selected database's server. */
+  replication(refresh = false): Observable<ReplicationOverview> {
+    return this.http.get<ReplicationOverview>('/api/replication', { params: params({ refresh: refresh ? 1 : undefined }) });
+  }
+
+  /** Volumes, files, TempDB and growth of the selected database's server. */
+  diskSpace(refresh = false): Observable<StorageOverview> {
+    return this.http.get<StorageOverview>('/api/disk-space', { params: params({ refresh: refresh ? 1 : undefined }) });
+  }
+
+  /** Rows per application under the given filters (the app filter itself is ignored), busiest first. */
+  historyAppCounts(kind: 'sampled' | 'audit', query: Omit<HistoryQuery, 'page' | 'pageSize'>): Observable<HistoryAppCounts> {
+    return this.http.get<HistoryAppCounts>(`/api/history/${kind}/app-counts`, { params: params(query) });
   }
 
   /** Applications seen in a history log, busiest first. */

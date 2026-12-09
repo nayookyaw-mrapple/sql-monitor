@@ -68,6 +68,16 @@ export interface HistoryPage<T> {
   pageSize: number;
 }
 
+/** Rows per application under a set of filters. "times" counts a folded quick query once for each time it was seen. */
+export interface HistoryAppCounts {
+  apps: { app: string; rows: number; times: number; lastSeen: string | null }[];
+  /** Distinct applications (the cards may show fewer). */
+  appCount: number;
+  /** Rows with no application name. */
+  unnamed: number;
+  total: number;
+}
+
 export interface HistoryQuery {
   scope: SqlScope;
   from?: string;

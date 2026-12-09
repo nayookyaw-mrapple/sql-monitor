@@ -1,0 +1,184 @@
+/* Data and log keep the same two colours everywhere on the page; neither is a status colour. */
+:host {
+  --data: #257de0;
+  --log: #f47230;
+  --other: #9aa2b1;
+  --track: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :host {
+    --data: #338ced;
+    --log: #e76624;
+    --other: #5d6677;
+  }
+}
+
+.verdict {
+  border-left: 4px solid var(--border);
+
+  &.verdict-ok {
+    border-left-color: var(--pos);
+  }
+
+  &.verdict-warning {
+    border-left-color: var(--warn-text);
+  }
+
+  &.verdict-error {
+    border-left-color: var(--neg);
+  }
+}
+
+.verdict-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.issues {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    margin: 4px 0;
+  }
+
+  .sev {
+    margin-right: 6px;
+  }
+}
+
+.warn {
+  color: var(--warn-text);
+}
+
+.bad {
+  color: var(--neg);
+}
+
+.seg-data {
+  background: var(--data);
+}
+
+.seg-log {
+  background: var(--log);
+}
+
+.seg-other {
+  background: var(--other);
+}
+
+.seg-free {
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.volumes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.vol-free {
+  font-weight: 650;
+}
+
+/* The whole bar is the volume; the empty part is free space. */
+.vol-bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+
+  span {
+    min-width: 2px;
+  }
+}
+
+.vol-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0;
+}
+
+.key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.vol-foot {
+  color: var(--muted);
+
+  strong {
+    color: var(--text);
+
+    &.warn {
+      color: var(--warn-text);
+    }
+
+    &.bad {
+      color: var(--neg);
+    }
+  }
+}
+
+.inline-tabs {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.meter-cell {
+  min-width: 170px;
+}
+
+.meter {
+  display: inline-block;
+  width: 90px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 4px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+  vertical-align: middle;
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+  }
+}
+
+.spark {
+  display: block;
+  width: 120px;
+  height: 28px;
+
+  path {
+    fill: none;
+    stroke: var(--data);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+}
+
+.file-type {
+  white-space: nowrap;
+}
+
+td .sev {
+  margin-left: 6px;
+}

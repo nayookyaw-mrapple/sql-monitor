@@ -2,15 +2,27 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { AuditEvent, HistoryQuery, HistoryStatus, SampledActivity, SqlScope } from '../../models';
+import { AuditEvent, HistoryAppCounts, HistoryQuery, HistoryStatus, SampledActivity, SqlScope } from '../../models';
 import { DateRange, RangeChange, resolveRange } from '../../shared/date-range';
 import { AgoPipe, actionClass, duration } from '../../shared/format';
 import { Pager } from '../../shared/pager';
 import { HistoryExport } from './history-export';
 import { ExportInfo } from './history-export-files';
-import { COPIED_FEEDBACK_MS, DEFAULT_PAGE_SIZE, DEFAULT_SAMPLER_INTERVAL_MS, PAGE_SIZES, RangeKey, SEARCH_DEBOUNCE_MS, SECOND_MS } from '../../constants';
+import { APP_BARS_SHOWN, APP_CARDS_SHOWN, APP_COLORS, APP_OTHER_COLOR, APP_PIE, COPIED_FEEDBACK_MS, DEFAULT_PAGE_SIZE, DEFAULT_SAMPLER_INTERVAL_MS, PAGE_SIZES, RangeKey, SEARCH_DEBOUNCE_MS, SECOND_MS } from '../../constants';
 
 export type HistoryKind = 'sampled' | 'audit';
+
+/** One slice of the donut: from `start` (share of the circle, 0 at the top, clockwise) covering `share` of it. */
+function donutSlice(start: number, share: number): string {
+  const { center, outer, inner } = APP_PIE;
+  const point = (turn: number, r: number) => {
+    const angle = turn * 2 * Math.PI - Math.PI / 2;
+    return `${(center + r * Math.cos(angle)).toFixed(2)},${(center + r * Math.sin(angle)).toFixed(2)}`;
+  };
+  const end = start + share;
+  const large = share > 0.5 ? 1 : 0;
+  return `M${point(start, outer)} A${outer},${outer} 0 ${large} 1 ${point(end, outer)} L${point(end, inner)} A${inner},${inner} 0 ${large} 0 ${point(start, inner)} Z`;
+}
 
 type Selected = { kind: 'sampled'; row: SampledActivity } | { kind: 'audit'; row: AuditEvent };
 
@@ -61,6 +73,45 @@ export class SqlHistory {
   /** App dropdown: '' = all, otherwise exactly that application. */
   protected readonly app = signal('');
   protected readonly apps = signal<{ app: string; rows: number }[]>([]);
+  /** Rows per app under the current filters, for the cards above the list. */
+  protected readonly appCounts = signal<HistoryAppCounts | null>(null);
+  /** Show every app card, not just the first row of them. */
+  protected readonly allAppCards = signal(false);
+  protected readonly appCards = computed(() => {
+    const all = this.appCounts()?.apps ?? [];
+    return this.allAppCards() ? all : all.slice(0, APP_CARDS_SHOWN);
+  });
+  /** Which colour slot each of the busiest apps holds. An app keeps its colour while it stays among the busiest. */
+  private readonly appSlots = signal<ReadonlyMap<string, number>>(new Map());
+  protected readonly appBars = computed(() => {
+    const all = this.appCounts()?.apps ?? [];
+    const shown = this.allAppCards() ? all : all.slice(0, APP_BARS_SHOWN);
+    const max = Math.max(1, ...all.map((x) => x.rows));
+    return shown.map((x) => ({ ...x, width: Math.max(0.5, (x.rows / max) * 100) }));
+  });
+  protected readonly appBarsHidden = computed(() => Math.max(0, (this.appCounts()?.apps.length ?? 0) - APP_BARS_SHOWN));
+  /** Donut slices: the coloured apps, then everything else as one grey slice. */
+  protected readonly pie = computed(() => {
+    const c = this.appCounts();
+    if (!c || c.total <= 0) return null;
+    const slots = this.appSlots();
+    const named = c.apps.filter((x) => slots.has(x.app.toLowerCase()));
+    const rest = c.total - named.reduce((s, x) => s + x.rows, 0);
+    const parts = named.map((x) => ({ app: x.app as string | null, label: x.app, rows: x.rows, color: this.appColor(x.app) }));
+    if (rest > 0) {
+      const others = c.appCount - named.length;
+      parts.push({ app: null, label: others > 0 ? `Other (${others} ${others === 1 ? 'app' : 'apps'})` : 'No app name', rows: rest, color: APP_OTHER_COLOR });
+    }
+    let start = 0;
+    return parts.map((p) => {
+      const share = p.rows / c.total;
+      const slice = { ...p, percent: share >= 0.01 ? Math.round(share * 100) : '<1', path: donutSlice(start, Math.min(share, 0.9999)) };
+      start += share;
+      return slice;
+    });
+  });
+  protected readonly pieSummary = computed(() => (this.pie() ?? []).map((s) => `${s.label} ${s.percent}%`).join(', '));
+  protected readonly appCardsHidden = computed(() => Math.max(0, (this.appCounts()?.apps.length ?? 0) - APP_CARDS_SHOWN));
   private readonly loginFilter = computed(() => {
     const c = this.loginChoice();
     return { login: c.startsWith('only:') ? c.slice(5) : undefined, notLogin: c.startsWith('not:') ? c.slice(4) : undefined };
@@ -102,6 +153,8 @@ export class SqlHistory {
         this.sampled.set([]);
         this.audit.set([]);
         this.total.set(0);
+        this.appCounts.set(null);
+        this.appSlots.set(new Map());
       });
     });
     effect(() => {
@@ -133,6 +186,15 @@ export class SqlHistory {
     this.api.historyStatus().subscribe({ next: (s) => id === this.requestId && this.status.set(s), error: () => undefined });
     this.api.historyLogins(kind, query.scope).subscribe({ next: (r) => id === this.requestId && this.logins.set(r.logins), error: () => undefined });
     this.api.historyApps(kind, query.scope).subscribe({ next: (r) => id === this.requestId && this.apps.set(r.apps), error: () => undefined });
+    const { page: _page, pageSize: _pageSize, ...filters } = query;
+    this.api.historyAppCounts(kind, filters).subscribe({
+      next: (r) => {
+        if (id !== this.requestId) return;
+        this.assignAppColors(r);
+        this.appCounts.set(r);
+      },
+      error: () => undefined,
+    });
     const done = (total: number) => {
       this.total.set(total);
       this.error.set(null);
@@ -214,6 +276,46 @@ export class SqlHistory {
         fileBase: `sql-monitor-${sampled ? 'history-sampled' : 'audit-history'}-${server}-${stamp}`.replace(/[^\w.-]+/g, '_'),
       },
     });
+  }
+
+  /**
+   * Gives each of the busiest apps one of the fixed colours. An app that already has a colour keeps it, so
+   * changing a filter does not repaint the apps still shown; a newcomer takes a colour nobody is using.
+   */
+  private assignAppColors(c: HistoryAppCounts): void {
+    const top = c.apps.slice(0, APP_COLORS.length).map((x) => x.app.toLowerCase());
+    const before = this.appSlots();
+    const next = new Map<string, number>();
+    for (const app of top) if (before.has(app)) next.set(app, before.get(app)!);
+    const free = APP_COLORS.map((_, i) => i).filter((i) => ![...next.values()].includes(i));
+    for (const app of top) if (!next.has(app)) next.set(app, free.shift()!);
+    this.appSlots.set(next);
+  }
+
+  /** The colour of an app in the charts; grey for the apps beyond the coloured ones. */
+  appColor(app: string): string {
+    const slot = this.appSlots().get(app.toLowerCase());
+    return slot === undefined ? APP_OTHER_COLOR : APP_COLORS[slot];
+  }
+
+  isApp(app: string): boolean {
+    return this.app().toLowerCase() === app.toLowerCase();
+  }
+
+  appTitle(a: { app: string; rows: number; times: number; lastSeen: string | null }): string {
+    return `${a.app}: ${a.rows.toLocaleString()} rows (${this.appShare(a.rows)}%)${a.times !== a.rows ? ', seen ' + a.times.toLocaleString() + ' times' : ''}${a.lastSeen ? ', last at ' + a.lastSeen.slice(0, 19) : ''}`;
+  }
+
+  /** Click on an app card: show only that app, or everything again when it is already picked. */
+  toggleApp(app: string): void {
+    this.app.set(this.app().toLowerCase() === app.toLowerCase() ? '' : app);
+    this.page.set(1);
+  }
+
+  /** Share of the rows under the current filters, as a whole percentage (at least 1 so the bar is visible). */
+  appShare(rows: number): number {
+    const total = this.appCounts()?.total ?? 0;
+    return total > 0 ? Math.max(1, Math.round((rows / total) * 100)) : 0;
   }
 
   reload(): void {

@@ -1,0 +1,251 @@
+<div class="page-head">
+  <div>
+    <h1>Replication health</h1>
+    <p class="muted">
+      Transactional replication on <strong>{{ ctx.target()?.server }}</strong>: whether the agents are running, how far the subscriber is
+      behind, how much is waiting, and the last errors. Read from the distribution database and msdb. Nothing is changed and no agent is
+      started or stopped.
+    </p>
+  </div>
+  <div class="toolbar">
+    <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load(true)" />
+  </div>
+</div>
+
+@if (error(); as e) {
+  <div class="banner error">{{ e }}</div>
+}
+
+@if (data(); as d) {
+  @if (!d.available) {
+    <div class="banner" [class.info]="d.noDistributor" [class.warn]="!d.noDistributor">
+      @if (d.noDistributor) {
+        <span><strong>No replication on {{ d.server }}.</strong> {{ d.reason }} Pick a database on the publishing server in the header to see its replication.</span>
+      } @else {
+        <span><strong>Replication could not be read on {{ d.server }}:</strong> {{ d.reason }}</span>
+      }
+    </div>
+  } @else {
+    <section class="card verdict" [class.verdict-ok]="d.health === 'ok'" [class.verdict-warning]="d.health === 'warning'" [class.verdict-error]="d.health === 'error'">
+      <div class="verdict-head">
+        <span class="sev" [class]="healthClass[d.health]">{{ healthLabel[d.health] }}</span>
+        <span class="muted small">Checked {{ d.checkedAt?.slice(0, 19) }} (server time) · distribution database <span class="mono">{{ d.distributionDb }}</span></span>
+      </div>
+      @if (d.issues.length === 0) {
+        <div>Both agents are running, the subscriber is keeping up and there has been no error in the last hour.</div>
+      } @else {
+        <ul class="issues">
+          @for (i of d.issues; track $index) {
+            <li><span class="sev" [class]="healthClass[i.severity]">{{ i.severity }}</span> {{ i.text }}</li>
+          }
+        </ul>
+      }
+    </section>
+
+    @if (d.links.length > 1) {
+      <div class="tabs">
+        @for (l of d.links; track l.id; let i = $index) {
+          <button type="button" [class.active]="linkIndex() === i" (click)="linkIndex.set(i); hover.set(null)">{{ l.name }}</button>
+        }
+      </div>
+    }
+
+    @if (link(); as l) {
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-label">Replicating</div>
+          <div class="stat-value stat-text ellipsis" [title]="l.name">{{ l.name }}</div>
+          <div class="stat-foot">{{ l.articles ?? '—' }} tables and other articles · {{ l.subscriptionType }} to {{ l.subscriber ?? 'another server' }}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Latency (commit to subscriber)</div>
+          <div class="stat-value" [class]="latencyLevel(l.latencyMs)">{{ fmt(l.latencyMs) }}</div>
+          <div class="stat-foot">Log Reader {{ fmt(l.logReader?.latencyMs) }} + Distribution {{ fmt(l.distribution.latencyMs) }}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Commands waiting</div>
+          <div class="stat-value" [class]="backlogLevel(l.undelivered)">{{ l.undelivered === null ? '—' : (l.undelivered | number) }}</div>
+          <div class="stat-foot">in the distribution database, not yet at the subscriber</div>
+        </div>
+        @if (l.canary; as c) {
+          <div class="stat">
+            <div class="stat-label">Canary row at the subscriber</div>
+            <div class="stat-value">{{ c.subscriberAt ? (seconds(c.subscriberAgeSeconds) + ' old') : 'missing' }}</div>
+            <div class="stat-foot" [title]="'Table ' + c.table + ': a job writes the time at the publisher every minute'">
+              publisher's newest is {{ seconds(c.publisherAgeSeconds) }} old{{ c.behindSeconds ? ' · subscriber ' + seconds(c.behindSeconds) + ' behind' : ' · same row on both sides' }}
+            </div>
+          </div>
+        }
+        <div class="stat">
+          <div class="stat-label">Errors</div>
+          <div class="stat-value" [class.bad]="(d.errorsLastHour ?? 0) > 0">{{ d.errors24h | number }}</div>
+          <div class="stat-foot">in the last 24 h · {{ d.errorsLastHour | number }} in the last hour · {{ d.errors7d | number }} in 7 days</div>
+        </div>
+      </div>
+
+      <div class="agents">
+        @for (a of [l.logReader, l.distribution]; track $index) {
+          @if (a) {
+            <section class="card agent">
+              <div class="card-head">
+                <strong>{{ $index === 0 ? 'Log Reader agent' : 'Distribution agent' }}</strong>
+                <span class="sev" [class]="agentClass[a.status] ?? 'sev-off'">{{ a.status }}</span>
+              </div>
+              <div class="muted small agent-what">
+                {{ $index === 0
+                  ? 'Reads changes from the transaction log of ' + l.publisherDb + ' into the distribution database.'
+                  : 'Applies them from the distribution database to ' + l.subscriberDb + '.' }}
+              </div>
+              <dl class="facts">
+                <dt>Job</dt>
+                <dd>
+                  <span class="mono small">{{ a.jobName ?? a.name }}</span>
+                  <div class="small" [class.bad]="a.running === false" [class.muted]="a.running !== false">{{ runningText(a) }}{{ a.jobEnabled === false ? ' · job is disabled' : '' }}</div>
+                </dd>
+                <dt>Last report</dt>
+                <dd>{{ a.lastAt ? a.lastAt.slice(0, 19) : '—' }} <span class="muted small">{{ a.lastAt | ago }}</span></dd>
+                <dt>Last message</dt>
+                <dd>{{ a.lastMessage ?? '—' }} @if (a.lastMessageAt) {<span class="muted small">{{ a.lastMessageAt | ago }}</span>}</dd>
+                <dt>Latency</dt>
+                <dd>{{ fmt(a.latencyMs) }}</dd>
+                <dt>Delivered</dt>
+                <dd>{{ a.deliveredCommands === null ? '—' : (a.deliveredCommands | number) }} commands since it started{{ a.ratePerSecond !== null ? ' · ' + (a.ratePerSecond | number: '1.0-1') + ' per second while working' : '' }}</dd>
+                <dt>Last error</dt>
+                <dd>
+                  @if (a.lastError) {
+                    <div class="small">{{ a.lastError }}</div>
+                    <div class="muted small">{{ a.lastErrorAt?.slice(0, 19) }} · {{ a.lastErrorAt | ago }}</div>
+                  } @else {
+                    <span class="muted">none in the history kept</span>
+                  }
+                </dd>
+              </dl>
+            </section>
+          }
+        }
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <strong>Latency, last {{ d.trendHours }} hours</strong>
+          @if (chart(); as c) {
+            <span class="muted small">average {{ fmt(c.average) }} · highest {{ fmt(c.max) }}</span>
+          }
+        </div>
+        @if (chart(); as c) {
+          <div class="chart-wrap">
+            <svg
+              class="chart"
+              [attr.viewBox]="'0 0 ' + chartBox.width + ' ' + chartBox.height"
+              role="img"
+              [attr.aria-label]="'Replication latency over the last ' + d.trendHours + ' hours: average ' + fmt(c.average) + ', highest ' + fmt(c.max)"
+              (mousemove)="onChartMove($event)"
+              (mouseleave)="hover.set(null)"
+            >
+              @for (t of c.yTicks; track $index) {
+                <line class="grid-line" [attr.x1]="chartBox.left" [attr.x2]="chartBox.width - chartBox.right" [attr.y1]="t.y" [attr.y2]="t.y" />
+                <text class="axis-text" [attr.x]="chartBox.left - 8" [attr.y]="t.y + 4" text-anchor="end">{{ t.label }}</text>
+              }
+              @for (t of c.xTicks; track $index) {
+                <text class="axis-text" [attr.x]="t.x" [attr.y]="chartBox.height - 8" text-anchor="middle">{{ t.label }}</text>
+              }
+              <line class="base-line" [attr.x1]="chartBox.left" [attr.x2]="chartBox.width - chartBox.right" [attr.y1]="c.baseline" [attr.y2]="c.baseline" />
+              <path class="series-line" [attr.d]="c.path" />
+              @if (hovered(); as h) {
+                <line class="cross-line" [attr.x1]="h.x" [attr.x2]="h.x" [attr.y1]="chartBox.top" [attr.y2]="c.baseline" />
+                <circle class="series-dot" [attr.cx]="h.x" [attr.cy]="h.y" r="5" />
+              }
+            </svg>
+            @if (hovered(); as h) {
+              <div class="chart-tip" [style.left.%]="tooltipLeft(h.x)" [class.flip]="tooltipLeft(h.x) > 75">
+                <div class="muted small">{{ h.point.at.slice(0, 16) }}</div>
+                <div><strong>{{ fmt(h.point.totalMs) }}</strong> in total</div>
+                <div class="small">Log Reader {{ fmt(h.point.logReaderMs) }} · Distribution {{ fmt(h.point.distributionMs) }}</div>
+                <div class="small muted">{{ h.point.commands | number }} commands delivered</div>
+              </div>
+            }
+          </div>
+          <details class="chart-table">
+            <summary class="muted small">Show these figures as a table</summary>
+            <div class="table-wrap">
+              <table class="grid">
+                <thead>
+                  <tr><th>10 minutes from</th><th class="num">Total</th><th class="num">Log Reader</th><th class="num">Distribution</th><th class="num">Commands delivered</th></tr>
+                </thead>
+                <tbody>
+                  @for (p of c.points; track p.point.at) {
+                    <tr class="plain">
+                      <td>{{ p.point.at.slice(0, 16) }}</td>
+                      <td class="num">{{ fmt(p.point.totalMs) }}</td>
+                      <td class="num">{{ fmt(p.point.logReaderMs) }}</td>
+                      <td class="num">{{ fmt(p.point.distributionMs) }}</td>
+                      <td class="num">{{ p.point.commands | number }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </details>
+        } @else {
+          <div class="muted">Not enough agent history in this period to draw a line.</div>
+        }
+        <p class="muted small chart-note">
+          Each point is the average of 10 minutes. Total = time for the Log Reader to pick a change up plus time for the Distribution agent to
+          apply it. The Distribution agent measures only when it delivers, so a period with nothing to deliver shows its running average.
+        </p>
+      </section>
+    }
+
+    <section class="card flush">
+      <div class="card-head pad">
+        <strong>Recent replication errors</strong>
+        <span class="card-tools">
+          @if (errorsHidden() > 0) {
+            <button type="button" class="btn small" (click)="allErrors.set(!allErrors())">{{ allErrors() ? 'Show fewer' : 'Show all ' + d.errors.length }}</button>
+          }
+          <button type="button" class="btn small" (click)="openExport()" [disabled]="d.errors.length === 0" title="Export the errors listed to Excel or PDF, with a preview first">Export…</button>
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table class="grid sql-grid usage-grid">
+          <thead>
+            <tr><th>When</th><th>Source</th><th>Message</th></tr>
+          </thead>
+          <tbody>
+            @for (e of errors(); track e.id + e.at) {
+              <tr class="plain">
+                <td class="nowrap" [title]="e.at">{{ e.at.slice(0, 19) }}<div class="muted small">{{ e.at | ago }}</div></td>
+                <td class="nowrap small">{{ e.source ?? '—' }}</td>
+                <td class="err-lines">
+                  @for (line of e.lines; track $index) {
+                    <div class="small">
+                      @if (line.code) {<span class="sev sev-error">{{ line.code }}</span>}
+                      {{ line.text }}
+                    </div>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="3" class="empty">No replication error is kept in the distribution database.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <p class="muted small">
+      <strong>How to read this.</strong> A change is committed in the published database, the <strong>Log Reader agent</strong> copies it into
+      the distribution database, and the <strong>Distribution agent</strong> applies it to the subscriber. If either agent stops, the
+      subscriber silently goes stale: applications reading it get old data and no error. <strong>Commands waiting</strong> is how much the
+      Distribution agent still has to apply. The <strong>canary</strong> is a table a job writes the current time into every minute at the
+      publisher; the newest row at the subscriber shows the true end-to-end delay, to the nearest minute.
+      <strong>Not covered:</strong> merge and snapshot replication, and subscribers this server cannot see into.
+    </p>
+  }
+} @else if (!error()) {
+  <div class="muted">Reading replication status…</div>
+}
+
+@if (exporting(); as x) {
+  <app-history-export [data]="x.data" [info]="x.info" (closed)="exporting.set(null)" />
+}

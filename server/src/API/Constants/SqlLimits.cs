@@ -3,6 +3,27 @@ namespace API.Constants
     /// <summary>Row and text limits written into the SQL the monitor sends.</summary>
     public static class SqlLimits
     {
+        /// <summary>Replication: newest error lines read (one error is usually three lines).</summary>
+        public const int ReplicationErrorLines = 300;
+
+        /// <summary>Replication: longest error or agent message read.</summary>
+        public const int ReplicationMessageLength = 2000;
+
+        /// <summary>Replication: hours of agent history behind the latency chart.</summary>
+        public const int ReplicationTrendHours = 24;
+
+        /// <summary>Replication: minutes per point of the latency chart.</summary>
+        public const int ReplicationTrendBucketMinutes = 10;
+
+        /// <summary>Disk space: newest file growth and shrink events read from the default trace.</summary>
+        public const int StorageGrowthEvents = 200;
+
+        /// <summary>Disk space: days of full backups read for the growth trend.</summary>
+        public const int StorageTrendDays = 60;
+
+        /// <summary>Disk space: TempDB sessions listed.</summary>
+        public const int TempDbSessions = 10;
+
         /// <summary>Longest SQL text read for one statement, batch or input buffer.</summary>
         public const int TextLength = 4000;
 

@@ -18,10 +18,12 @@ export const DEFAULT_REFRESH_MS = 30 * SECOND_MS;
 export const PAGE_REFRESH = {
   activity: { key: 'activity', ms: 10 * SECOND_MS },
   agentJobs: { key: 'jobs', ms: 30 * SECOND_MS },
+  diskSpace: { key: 'disk-space', ms: MINUTE_MS },
   dashboard: { key: 'dashboard', ms: 30 * SECOND_MS },
   errors: { key: 'errors', ms: 30 * SECOND_MS },
   latestChanges: { key: 'latest-changes', ms: 15 * SECOND_MS },
   loginFailures: { key: 'login-failures', ms: MINUTE_MS },
   procedures: { key: 'procedures', ms: MINUTE_MS },
+  replication: { key: 'replication', ms: 15 * SECOND_MS },
   sqlActivity: { key: 'sql-activity', ms: 10 * SECOND_MS },
 } as const;

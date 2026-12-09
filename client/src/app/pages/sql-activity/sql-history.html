@@ -1,3 +1,89 @@
+    @if (appCounts(); as c) {
+      @if (c.apps.length > 0) {
+        <section class="card by-app">
+          <div class="card-head">
+            <strong>By app</strong>
+            <span class="muted small">
+              {{ c.appCount | number }} {{ c.appCount === 1 ? 'app' : 'apps' }} · {{ c.total | number }} rows@if (c.unnamed > 0) {<span title="Rows whose program gave no usable application name"> · {{ c.unnamed | number }} with no app name</span>}
+              · follows the period and filters below · click an app to show only it
+            </span>
+            @if (appCardsHidden() > 0) {
+              <button type="button" class="link-btn" (click)="allAppCards.set(!allAppCards())">{{ allAppCards() ? 'Show fewer' : 'Show all ' + c.apps.length }}</button>
+            }
+          </div>
+
+          <div class="app-cards">
+            @for (a of appCards(); track a.app) {
+              <button
+                type="button"
+                class="app-card"
+                [class.on]="isApp(a.app)"
+                [attr.aria-pressed]="isApp(a.app)"
+                (click)="toggleApp(a.app)"
+                [title]="appTitle(a)"
+              >
+                <span class="app-card-name"><i class="app-key" [style.background]="appColor(a.app)"></i>{{ a.app }}</span>
+                <span class="app-card-count">{{ a.rows | number }}</span>
+                <span class="app-card-sub">
+                  {{ appShare(a.rows) }}% of rows@if (a.times !== a.rows) { · seen {{ a.times | number }}×}
+                </span>
+              </button>
+            }
+          </div>
+
+          <div class="app-charts">
+            @if (pie(); as p) {
+              <figure class="app-pie">
+                <figcaption class="muted small">Share of rows</figcaption>
+                <div class="pie-row">
+                  <svg viewBox="0 0 200 200" role="img" [attr.aria-label]="'Share of rows by app: ' + pieSummary()">
+                    @for (s of p; track s.label) {
+                      <path
+                        class="pie-slice"
+                        [class.clickable]="!!s.app"
+                        [class.dimmed]="app() !== '' && !(s.app && isApp(s.app))"
+                        [attr.d]="s.path"
+                        [style.fill]="s.color"
+                        (click)="s.app && toggleApp(s.app)"
+                      >
+                        <title>{{ s.label }}: {{ s.rows | number }} rows ({{ s.percent }}%)</title>
+                      </path>
+                    }
+                    <text x="100" y="96" text-anchor="middle" class="pie-total">{{ c.total | number }}</text>
+                    <text x="100" y="114" text-anchor="middle" class="pie-total-label">rows</text>
+                  </svg>
+                  <ul class="pie-legend">
+                    @for (s of p; track s.label) {
+                      <li>
+                        <button type="button" [disabled]="!s.app" [class.on]="!!s.app && isApp(s.app)" (click)="s.app && toggleApp(s.app)" [title]="s.app ? 'Show only ' + s.app : s.label">
+                          <i class="app-key" [style.background]="s.color"></i>
+                          <span class="legend-name">{{ s.label }}</span>
+                          <span class="legend-value">{{ s.percent }}%</span>
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              </figure>
+            }
+
+            <figure class="app-bars">
+              <figcaption class="muted small">Rows per app{{ appBarsHidden() > 0 && !allAppCards() ? ', busiest ' + appBars().length + ' of ' + c.apps.length : '' }}</figcaption>
+              <div class="bars" [class.scroll]="allAppCards()">
+                @for (b of appBars(); track b.app) {
+                  <button type="button" class="bar-row" [class.on]="isApp(b.app)" (click)="toggleApp(b.app)" [title]="appTitle(b)">
+                    <span class="bar-name">{{ b.app }}</span>
+                    <span class="bar-track"><span class="bar-fill" [style.width.%]="b.width" [style.background]="appColor(b.app)"></span></span>
+                    <span class="bar-value">{{ b.rows | number }}</span>
+                  </button>
+                }
+              </div>
+            </figure>
+          </div>
+        </section>
+      }
+    }
+
     @if (status(); as s) {
       @if (kind() === 'sampled') {
         @if (!s.sampler.enabled) {
