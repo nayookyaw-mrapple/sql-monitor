@@ -50,6 +50,8 @@ export class Breakdown {
   readonly total = input<number | null>(null);
   /** Words after the counts in the heading, e.g. "follows the period and filters below". */
   readonly hint = input('');
+  /** Leave the cards out where the page already has its own cards for the same things. */
+  readonly showCards = input(true);
   /** The picked item's name, or '' for none. */
   readonly selected = input('');
   readonly pick = output<string>();
@@ -73,7 +75,8 @@ export class Breakdown {
   });
 
   protected readonly cards = computed(() => (this.showAll() ? this.items() : this.items().slice(0, BREAKDOWN_CARDS_SHOWN)));
-  protected readonly hidden = computed(() => Math.max(0, this.items().length - BREAKDOWN_CARDS_SHOWN));
+  /** Items "Show all" would add: beyond the cards, or beyond the bars when there are no cards. */
+  protected readonly hidden = computed(() => Math.max(0, this.items().length - (this.showCards() ? BREAKDOWN_CARDS_SHOWN : BREAKDOWN_BARS_SHOWN)));
 
   protected readonly bars = computed(() => {
     const all = this.items();

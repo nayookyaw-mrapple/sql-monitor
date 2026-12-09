@@ -9,12 +9,13 @@ import { ErrorRow, ErrorSourceStatus, ErrorsPage, ErrorsQuery, RecurringError, S
 import { AgoPipe, CellPipe, CompactPipe } from '../../shared/format';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { DateRange, RangeChange, normalizeRange, resolveRange } from '../../shared/date-range';
+import { Breakdown, BreakdownItem } from '../../shared/breakdown';
 import { Pager } from '../../shared/pager';
 import { COPIED_FEEDBACK_MS, DEFAULT_PAGE_SIZE, PAGE_REFRESH, PAGE_SIZES, STORAGE_KEYS } from '../../constants';
 
 @Component({
   selector: 'app-errors',
-  imports: [RouterLink, DecimalPipe, KeyValuePipe, AgoPipe, CellPipe, CompactPipe, Pager, AutoRefresh, DateRange],
+  imports: [RouterLink, DecimalPipe, KeyValuePipe, AgoPipe, CellPipe, CompactPipe, Pager, AutoRefresh, DateRange, Breakdown],
   templateUrl: './errors.html',
   styleUrl: './errors.scss',
 })
@@ -59,6 +60,24 @@ export class Errors {
   protected readonly totals = computed(() =>
     this.sources().reduce((t, s) => ({ h24: t.h24 + s.last24h, d7: t.d7 + s.last7d }), { h24: 0, d7: 0 }),
   );
+  /**
+   * Which of the per-source counts the By source charts show. The sources are counted for the last 24 hours,
+   * the last 7 days and all time, so the charts follow the period picker where it matches one of those.
+   */
+  protected readonly bySourcePeriod = computed(() => {
+    const key = this.rangeKey();
+    if (key === '24h') return { field: 'last24h' as const, label: 'last 24 hours', exact: true };
+    if (key === 'all') return { field: 'total' as const, label: 'all time', exact: true };
+    return { field: 'last7d' as const, label: 'last 7 days', exact: key === '7d' };
+  });
+  /** Errors per source, most first; sources with none are left out. */
+  protected readonly bySource = computed<BreakdownItem[]>(() => {
+    const field = this.bySourcePeriod().field;
+    return this.sources()
+      .filter((s) => s.available && s[field] > 0)
+      .map((s) => ({ name: s.label, value: s[field], detail: `${s.category}, ${s.tableName}, last ${s.lastAt?.slice(0, 19) ?? 'never'}` }))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+  });
   protected readonly hasFilters = computed(() => !!(this.q() || this.sev()));
   /** Skipped-source warnings, except a known no-access source (shown on its card instead). */
   protected readonly skippedOther = computed(() =>
@@ -153,6 +172,12 @@ export class Errors {
 
   navigate(params: Record<string, string | number | null | undefined>): void {
     this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
+  }
+
+  /** Click in the By source charts: show only that source, or all of them when it is already picked. */
+  toggleSourceByLabel(label: string): void {
+    const s = this.sources().find((x) => x.label === label);
+    if (s) this.setSource(this.source() === s.id ? null : s.id);
   }
 
   setSource(id: string | null): void {

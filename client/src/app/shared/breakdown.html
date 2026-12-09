@@ -11,6 +11,7 @@
       }
     </div>
 
+    @if (showCards()) {
     <div class="cards" [class.all]="showAll()">
       @for (a of cards(); track a.name) {
         <button type="button" class="item-card" [class.on]="isSelected(a.name)" [attr.aria-pressed]="isSelected(a.name)" (click)="pick.emit(a.name)" [title]="title(a)">
@@ -22,6 +23,7 @@
         </button>
       }
     </div>
+    }
 
     <div class="charts">
       @if (pie(); as p) {

@@ -160,6 +160,12 @@ Sources live in `server/src/API/Services/ErrorSources.cs`. To add one, append an
 (the page shows the exact script) or set `MSDB_USER` / `MSDB_PASSWORD` in `server/.env` to a login that can.
 Access is re-checked every 5 minutes, so no restart is needed after the grant.
 
+**By source.** Under the source cards: errors per source as a donut and a bar chart (the shared
+`client/src/app/shared/breakdown.*`, without its own cards). Sources with no errors are left out. Click a slice
+or bar to show only that source; click it again for all. The sources are counted for the last 24 hours, the last
+7 days and all time only, so the charts follow the period picker on those three and show 7 days for "30 days"
+and "Custom", saying so in the heading.
+
 ## New-error alerts (top bar)
 
 The bell in the top bar counts what went wrong **after the browser tab was opened**, and opens a pop-up when

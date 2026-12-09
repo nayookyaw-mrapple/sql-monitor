@@ -54,6 +54,17 @@
   }
 </section>
 
+<app-breakdown
+  heading="By source"
+  [noun]="['source', 'sources']"
+  unit="errors"
+  [items]="bySource()"
+  [hint]="bySourcePeriod().label + (bySourcePeriod().exact ? '' : ' (the sources are counted for 24 hours, 7 days and all time only)')"
+  [showCards]="false"
+  [selected]="selectedSource()?.label ?? ''"
+  (pick)="toggleSourceByLabel($event)"
+/>
+
 @if (selectedSource(); as s) {
   @if (!s.available) {
     <section class="card setup">
