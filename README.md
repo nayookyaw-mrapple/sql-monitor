@@ -199,7 +199,10 @@ secondary copy, login with no user in the database, and so on. Its own menu entr
   in `sys.databases` on that server and says whether it is missing, offline, a secondary copy or online (then the
   login has no user in it).
 - **Client:** the address in the log line. A host name is shown when that address has open connections on one of the
-  servers that all report the same name.
+  servers that all report the same name. Otherwise the API asks Windows for the address's name (a reverse DNS lookup, then the
+  local network name lookup Windows falls back to; no ports are scanned). The page never waits for DNS: lookups run in the background, 8 at a time, a
+  page load waits at most 250 ms for them, and a name that arrives later shows on the next refresh. A name is kept
+  for an hour and "no name" for 15 minutes. An address with no DNS record stays a bare address.
 - **How far back:** as far as the error log files go (SQL Server keeps 7 by default and starts a new one at each
   restart). Period: 24 h, 7 days or 30 days. Results are cached for 60 seconds.
 - **Access:** reading the error log needs `sysadmin`, `securityadmin` or `VIEW ANY ERROR LOG` (SQL Server 2022+).

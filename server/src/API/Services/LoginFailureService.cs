@@ -187,9 +187,12 @@ namespace API.Services
                 }
                 else hosts[ip] = host;
             }
-            string? HostOf(string? ip) => ip != null && hosts.TryGetValue(ip, out var h) ? h : null;
-
             var all = perServer.SelectMany(s => s.Events.Select(e => (s.Server, s.States, Event: e))).ToList();
+
+            // Addresses with no open connection to take a name from: ask DNS for their name.
+            var unnamed = all.Select(x => x.Event.Line.ClientIp).Where(ip => !string.IsNullOrEmpty(ip) && !hosts.ContainsKey(ip!)).Select(ip => ip!);
+            var dnsNames = await ReverseDns.NamesAsync(unnamed, signal);
+            string? HostOf(string? ip) => ip == null ? null : hosts.TryGetValue(ip, out var h) ? h : dnsNames.TryGetValue(ip, out var d) ? d : null;
 
             var groups = all
                 .GroupBy(x => (x.Server, x.Event.Line.Login, x.Event.Line.Reason, x.Event.Line.ClientIp))

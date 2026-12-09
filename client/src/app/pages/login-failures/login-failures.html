@@ -197,7 +197,7 @@
   @for (s of data()?.servers ?? []; track s.server) {
     {{ s.server }} keeps {{ s.files }} log file(s){{ s.oldestFileAt ? ', the oldest last written ' + s.oldestFileAt.slice(0, 16) : '' }}{{ $last ? '.' : ';' }}
   }
-  <strong>Client</strong> is the address in the log line; a host name is shown when that address has open connections reporting one name.
+  <strong>Client</strong> is the address in the log line; the host name comes from the address's open connections when they all report one name, otherwise from DNS (a reverse lookup); an address with neither is shown as it is.
   <strong>Not covered:</strong> connections that never reached SQL Server (wrong server name, firewall, network), and failures on servers
   that are not in DB_SERVERS.
 </p>

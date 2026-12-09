@@ -15,6 +15,15 @@ namespace API.Constants
         /// <summary>Most rows one history export can hold.</summary>
         public const int HistoryExportRows = 20_000;
 
+        /// <summary>Reverse DNS: most addresses asked in one go.</summary>
+        public const int ReverseDnsAddresses = 200;
+
+        /// <summary>Reverse DNS: lookups running at the same time.</summary>
+        public const int ReverseDnsParallel = 8;
+
+        /// <summary>Reverse DNS: most answers kept in memory.</summary>
+        public const int ReverseDnsCached = 5000;
+
         /// <summary>Replication: errors sent to the page.</summary>
         public const int ReplicationErrors = 100;
 

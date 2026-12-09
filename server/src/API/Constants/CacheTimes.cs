@@ -30,6 +30,15 @@ namespace API.Constants
         /// <summary>Deadlock reports.</summary>
         public const int DeadlocksMs = 60 * Durations.SecondMs;
 
+        /// <summary>Reverse DNS: a name that was found is kept this long.</summary>
+        public const int ReverseDnsHitMs = 60 * Durations.MinuteMs;
+
+        /// <summary>Reverse DNS: an address without a name is asked again after this long.</summary>
+        public const int ReverseDnsMissMs = 15 * Durations.MinuteMs;
+
+        /// <summary>Reverse DNS: longest a page load waits for names it has not asked for before. Later answers show on the next refresh.</summary>
+        public const int ReverseDnsWaitMs = 250;
+
         /// <summary>Replication health.</summary>
         public const int ReplicationMs = 10 * Durations.SecondMs;
 
