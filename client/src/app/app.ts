@@ -2,7 +2,7 @@ import { Component, DestroyRef, effect, inject, signal, untracked } from '@angul
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from './core/api.service';
 import { ContextService } from './core/context.service';
-import { MODULE_NAMES, ModuleSummary } from './core/models';
+import { MODULE_NAMES, ModuleSummary } from './models';
 import { ErrorAlerts } from './shared/error-alerts';
 
 @Component({

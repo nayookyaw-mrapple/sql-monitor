@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { MODULE_NAMES, TableSummary } from '../../core/models';
+import { MODULE_NAMES, TableSummary } from '../../models';
 import { AgoPipe, CompactPipe, RLS_LABEL } from '../../shared/format';
 import { Pager } from '../../shared/pager';
 

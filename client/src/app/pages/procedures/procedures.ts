@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { ProcUsageResult } from '../../core/models';
+import { ProcUsageResult } from '../../models';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe } from '../../shared/format';
 import { Pager } from '../../shared/pager';

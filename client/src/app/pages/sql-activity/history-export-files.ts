@@ -2,7 +2,7 @@
  * Builds the Excel and PDF files for the history export. Both libraries are loaded only when an export is
  * actually made, so they don't add to the page's normal download size.
  */
-import { AuditEvent, SampledActivity } from '../../core/models';
+import { AuditEvent, SampledActivity } from '../../models';
 
 export interface ExportColumn<T> {
   header: string;
@@ -11,7 +11,33 @@ export interface ExportColumn<T> {
   value: (r: T) => string | number | null;
   /** Right-align (numbers). */
   numeric?: boolean;
+  /** Colour the cell like the page's label for it: error = red, warning = amber, ok = green, info = blue, off = grey. */
+  tone?: (r: T) => ExportTone | null;
 }
+
+export type ExportTone = 'error' | 'warning' | 'ok' | 'info' | 'off';
+
+/** Colours of an export, as [red, green, blue]. Left out, the export is blue. */
+export interface ExportTheme {
+  /** Header row and title. */
+  accent: [number, number, number];
+  /** Every second row. */
+  stripe: [number, number, number];
+}
+
+/** The app's own colours (Mr Apple red), for pages whose export should look like the screen. */
+export const BRAND_THEME: ExportTheme = { accent: [200, 16, 46], stripe: [251, 243, 244] };
+
+/** Fill and text colour of a toned cell: the same pairs as the labels on screen. */
+const TONES = {
+  error: { fill: [253, 236, 236], text: [155, 35, 35] },
+  warning: { fill: [255, 246, 224], text: [122, 88, 0] },
+  ok: { fill: [223, 239, 230], text: [27, 138, 75] },
+  info: { fill: [232, 240, 253], text: [29, 76, 156] },
+  off: { fill: [244, 246, 249], text: [107, 115, 133] },
+} as const;
+
+const argb = (c: readonly number[]) => 'FF' + c.map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 /** What the export covers, printed on the PDF and on the Excel "About" sheet. */
 export interface ExportInfo {
@@ -21,6 +47,9 @@ export interface ExportInfo {
   note?: string;
   /** File name without extension. */
   fileBase: string;
+  /** Name of the Excel sheet with the rows. */
+  sheet?: string;
+  theme?: ExportTheme;
 }
 
 const oneLine = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
@@ -119,22 +148,29 @@ export async function buildExcel<T>(rows: T[], columns: ExportColumn<T>[], info:
   wb.creator = 'SQL Monitor';
   wb.created = new Date();
 
-  const ws = wb.addWorksheet('Activity', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const ws = wb.addWorksheet(info.sheet ?? 'Activity', { views: [{ state: 'frozen', ySplit: 1 }] });
   ws.columns = columns.map((c) => ({ header: c.header, width: c.width }));
   for (const r of rows) {
-    ws.addRow(
+    const row = ws.addRow(
       columns.map((c) => {
         const v = c.value(r);
         return typeof v === 'string' && v.length > MAX_CELL ? v.slice(0, MAX_CELL) : v;
       }),
     );
+    columns.forEach((c, i) => {
+      const tone = c.tone?.(r);
+      if (!tone) return;
+      const cell = row.getCell(i + 1);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(TONES[tone].fill) } };
+      cell.font = { bold: true, color: { argb: argb(TONES[tone].text) } };
+    });
   }
   const head = ws.getRow(1);
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F6FDE' } };
+  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: info.theme ? argb(info.theme.accent) : 'FF2F6FDE' } };
   head.alignment = { vertical: 'middle' };
   columns.forEach((c, i) => {
-    ws.getColumn(i + 1).alignment = { vertical: 'top', horizontal: c.numeric ? 'right' : 'left' };
+    ws.getColumn(i + 1).alignment = { vertical: 'top', horizontal: c.numeric ? 'right' : 'left', wrapText: !!info.theme && c.width >= 50 };
   });
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } };
 
@@ -169,6 +205,12 @@ export async function buildPdf<T>(rows: T[], columns: ExportColumn<T>[], info: E
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
+  if (info.theme) {
+    // A band in the app's colour across the top, with the title under it in the same colour.
+    doc.setFillColor(...info.theme.accent);
+    doc.rect(0, 0, pageW, 8, 'F');
+    doc.setTextColor(...info.theme.accent);
+  }
   doc.text(pdfSafe(info.title), margin, 34);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
@@ -192,10 +234,18 @@ export async function buildPdf<T>(rows: T[], columns: ExportColumn<T>[], info: E
     head: [columns.map((c) => c.header)],
     body: rows.map((r) => columns.map((c) => pdfSafe(String(c.value(r) ?? '')))),
     styles: { font: 'helvetica', fontSize: 7, cellPadding: 3, overflow: 'linebreak', valign: 'top' },
-    headStyles: { fillColor: [47, 111, 222], textColor: 255, fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: [246, 248, 251] },
+    headStyles: { fillColor: info.theme?.accent ?? [47, 111, 222], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: info.theme?.stripe ?? [246, 248, 251] },
     columnStyles: Object.fromEntries(columns.map((c, i) => [i, { cellWidth: (usable * c.width) / totalShare, halign: c.numeric ? 'right' : 'left' }])),
     rowPageBreak: 'avoid',
+    didParseCell: (cell) => {
+      if (cell.section !== 'body') return;
+      const tone = columns[cell.column.index]?.tone?.(rows[cell.row.index]);
+      if (!tone) return;
+      cell.cell.styles.fillColor = [...TONES[tone].fill];
+      cell.cell.styles.textColor = [...TONES[tone].text];
+      cell.cell.styles.fontStyle = 'bold';
+    },
   });
 
   // Footer on every page, once the page count is known.

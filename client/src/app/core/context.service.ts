@@ -1,7 +1,7 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ContextOptions, TargetInfo, TargetsResponse } from './models';
+import { ContextOptions, TargetInfo, TargetsResponse } from '../models';
 
 const STORAGE_KEY = 'nay-monitor.context';
 

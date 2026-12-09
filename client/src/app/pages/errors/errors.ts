@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { catchError, filter, map, of, switchMap, tap } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { ErrorRow, ErrorSourceStatus, ErrorsPage, ErrorsQuery, RecurringError, Severity } from '../../core/models';
+import { ErrorRow, ErrorSourceStatus, ErrorsPage, ErrorsQuery, RecurringError, Severity } from '../../models';
 import { AgoPipe, CellPipe, CompactPipe } from '../../shared/format';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { DateRange, RangeChange, normalizeRange, resolveRange } from '../../shared/date-range';

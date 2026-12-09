@@ -3,9 +3,12 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { AgentJob, AgentJobDetail, AgentJobs, JobStatus } from '../../core/models';
+import { AgentJob, AgentJobDetail, AgentJobs, JobStatus } from '../../models';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe, CellPipe, duration } from '../../shared/format';
+import { ExportData, HistoryExport } from '../sql-activity/history-export';
+import { BRAND_THEME, ExportInfo } from '../sql-activity/history-export-files';
+import { JOBS_EXCEL, JOBS_PDF } from './jobs-export';
 
 type Filter = 'all' | 'failed' | 'running' | 'succeeded' | 'never' | 'disabled';
 type SortKey = 'status' | 'name' | 'lastRunAt' | 'lastSeconds' | 'nextRunAt' | 'failed7d';
@@ -35,7 +38,7 @@ const RUNS_SHOWN = 15;
 
 @Component({
   selector: 'app-jobs',
-  imports: [DecimalPipe, RouterLink, AgoPipe, CellPipe, AutoRefresh],
+  imports: [DecimalPipe, RouterLink, AgoPipe, CellPipe, AutoRefresh, HistoryExport],
   template: `
     <div class="page-head">
       <div>
@@ -127,6 +130,13 @@ const RUNS_SHOWN = 15;
             <option value="never" [selected]="filter() === 'never'">Never run</option>
             <option value="disabled" [selected]="filter() === 'disabled'">Disabled</option>
           </select>
+          <button
+            type="button"
+            class="btn"
+            (click)="openExport()"
+            [disabled]="rows().length === 0"
+            title="Export the jobs listed below, as filtered and sorted, to Excel or PDF, with a preview first"
+          >Export…</button>
           <span class="muted small">{{ rows().length }} of {{ d.jobs.length }} jobs · click a row for run history and step errors</span>
         </div>
 
@@ -370,6 +380,10 @@ const RUNS_SHOWN = 15;
         }
       </aside>
     }
+
+    @if (exporting(); as x) {
+      <app-history-export [data]="x.data" [info]="x.info" (closed)="exporting.set(null)" />
+    }
   `,
 })
 export class Jobs {
@@ -393,6 +407,8 @@ export class Jobs {
   protected readonly allRuns = signal(false);
   protected readonly showScript = signal(false);
   protected readonly copied = signal(false);
+  /** Set while the export dialog is open: the jobs and filters as they were when it was opened. */
+  protected readonly exporting = signal<{ data: ExportData; info: ExportInfo } | null>(null);
 
   protected readonly fmt = duration;
 
@@ -445,6 +461,50 @@ export class Jobs {
         this.data.set(null);
         this.load();
       });
+    });
+  }
+
+  /** Opens the export dialog for the jobs listed, as filtered and sorted. */
+  openExport(): void {
+    const d = this.data();
+    if (!d) return;
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
+    const filters: Record<Filter, string> = {
+      all: 'All jobs',
+      failed: 'Failed / cancelled',
+      running: 'Running now',
+      succeeded: 'Succeeded',
+      never: 'Never run',
+      disabled: 'Disabled',
+    };
+    const c = this.counts();
+    const details: [string, string][] = [
+      ['Server', d.server],
+      ['Showing', filters[this.filter()]],
+    ];
+    if (this.search().trim()) details.push(['Search', this.search().trim()]);
+    details.push(['Jobs on the server', `${d.jobs.length} (${c.failed} failed, ${c.running} running, ${c.succeeded} succeeded, ${c.never} never run, ${c.disabled} disabled)`]);
+    const notes = ['Read from msdb.dbo.sysjobs and sysjobhistory. The outcome is that of the last run of each job.'];
+    if (d.historySince) notes.push(`SQL Server Agent keeps a fixed number of history rows: run history goes back to ${d.historySince.slice(0, 10)}.`);
+    if (!d.extras) notes.push('Running now, next run and category could not be read with this login.');
+    this.exporting.set({
+      data: {
+        rows: this.rows(),
+        total: this.rows().length,
+        excel: JOBS_EXCEL as ExportData['excel'],
+        pdf: JOBS_PDF as ExportData['pdf'],
+        pdfNote: 'The PDF is a landscape A4 summary in the same colours as this page: fewer columns, and long messages are shortened. Use Excel for the full text.',
+      },
+      info: {
+        title: `SQL Agent jobs — ${d.server}`,
+        details,
+        note: notes.join(' '),
+        fileBase: `sql-monitor-agent-jobs-${d.server}-${stamp}`,
+        sheet: 'Jobs',
+        theme: BRAND_THEME,
+      },
     });
   }
 

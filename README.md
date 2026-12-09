@@ -187,6 +187,12 @@ secondary copy, login with no user in the database, and so on. Its own menu entr
 Code: `LoginFailureService` (reading, grouping), `LoginFailureText` (parsing and the cause wording, unit-tested),
 `client/src/app/pages/login-failures`.
 
+**Export.** "Export…" opens the same preview dialog as the history export (Excel or PDF) for the open tab (By cause,
+or Log lines) with the server and search filters applied. Both use the app's colours: red header, and the failure name in the same red label as on screen.
+Log lines export every page, up to the newest 1,000 lines the server sends. Code:
+`client/src/app/pages/login-failures/login-failures-export.ts` (columns) and the shared
+`client/src/app/pages/sql-activity/history-export-files.ts` (file building).
+
 ## SQL Agent jobs page
 
 Every SQL Server Agent job on the selected database's server (`/jobs`), searchable, with tiles for failed /
@@ -198,6 +204,10 @@ Read from `msdb.dbo.sysjobs`, `sysjobhistory` and `sysjobsteps` (the same access
 Category, "running now" and next run also need `SELECT` on `msdb.dbo.syscategories` and `sysjobactivity`; without
 it the page still works and shows the grant script. Agent keeps a limited history (by default 100 rows per job),
 so older runs are not available. Code: `server/src/API/Services/AgentJobService.cs`, `client/src/app/pages/jobs`.
+
+**Export.** "Export…" opens the shared preview dialog (Excel or PDF) for the jobs listed, as filtered and sorted. The
+outcome cell keeps the colour of its label on screen (failed red, retrying amber, running blue, succeeded green).
+Columns: `client/src/app/pages/jobs/jobs-export.ts`.
 
 ## Procedure usage page
 

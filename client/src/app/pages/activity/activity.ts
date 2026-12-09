@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { ActivityEvent, MonitorStatus } from '../../core/models';
+import { ActivityEvent, MonitorStatus } from '../../models';
 import { AgoPipe } from '../../shared/format';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { Pager } from '../../shared/pager';

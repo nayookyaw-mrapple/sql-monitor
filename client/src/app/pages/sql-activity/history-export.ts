@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { AuditEvent, HistoryQuery, SampledActivity } from '../../core/models';
+import { AuditEvent, HistoryQuery, SampledActivity } from '../../models';
 import { AUDIT_EXCEL, AUDIT_PDF, ExportColumn, ExportInfo, SAMPLED_EXCEL, SAMPLED_PDF, buildExcel, buildPdf, downloadBlob } from './history-export-files';
 
 type Format = 'excel' | 'pdf';
@@ -13,9 +13,21 @@ const PREVIEW_ROWS = 100;
 /** A PDF much longer than this is slow to build and nobody reads it; Excel takes everything. */
 const PDF_MAX_ROWS = 5000;
 
+/** Rows a page already holds, with their columns, for a page that does not export from the history. */
+export interface ExportData {
+  rows: unknown[];
+  /** Rows that match in all; more than rows.length when the page holds only the newest. */
+  total: number;
+  excel: ExportColumn<never>[];
+  pdf: ExportColumn<never>[];
+  /** What the PDF leaves out compared with Excel. */
+  pdfNote: string;
+}
+
 /**
- * Export dialog for the history tabs: loads every row matching the current filters, shows a preview
- * (the sheet as a table for Excel, the real document for PDF), then downloads the chosen file.
+ * Export dialog: shows a preview (the sheet as a table for Excel, the real document for PDF), then downloads the
+ * chosen file. For the history tabs it loads every row matching the current filters (kind + query); any other page
+ * hands over its own rows and columns (data).
  */
 @Component({
   selector: 'app-history-export',
@@ -23,7 +35,7 @@ const PDF_MAX_ROWS = 5000;
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="modal-backdrop" (click)="closed.emit()"></div>
-    <div class="modal" role="dialog" aria-modal="true" aria-label="Export history">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Export">
       <div class="modal-head">
         <h2>Export · {{ info().title }}</h2>
         <button type="button" class="btn" (click)="closed.emit()">✕</button>
@@ -70,7 +82,7 @@ const PDF_MAX_ROWS = 5000;
                 </tr>
               </thead>
               <tbody>
-                @for (r of previewRows(); track r.id) {
+                @for (r of previewRows(); track $index) {
                   <tr>
                     @for (c of excelColumns(); track c.header) {
                       <td [class.num]="c.numeric" [title]="'' + (c.value(r) ?? '')">{{ c.value(r) }}</td>
@@ -82,7 +94,7 @@ const PDF_MAX_ROWS = 5000;
           </div>
         } @else {
           <p class="muted small export-note">
-            The PDF is a landscape A4 summary: fewer columns, and long SQL is shortened. Use Excel for the full statements.
+            {{ data()?.pdfNote ?? 'The PDF is a landscape A4 summary: fewer columns, and long SQL is shortened. Use Excel for the full statements.' }}
             @if (rows().length > pdfRowCount()) {
               <strong>PDF is limited to the newest {{ pdfRowCount() | number }} of {{ rows().length | number }} rows.</strong>
             } @else if (truncated()) {
@@ -113,8 +125,11 @@ export class HistoryExport implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly sanitizer = inject(DomSanitizer);
 
-  readonly kind = input.required<'sampled' | 'audit'>();
-  readonly query = input.required<Omit<HistoryQuery, 'page' | 'pageSize'>>();
+  /** History export: which log, and the filters. */
+  readonly kind = input<'sampled' | 'audit'>('sampled');
+  readonly query = input<Omit<HistoryQuery, 'page' | 'pageSize'> | null>(null);
+  /** Any other export: the rows and columns, already loaded. */
+  readonly data = input<ExportData | null>(null);
   /** Title, filters and file name. Row count and export time are added here. */
   readonly info = input.required<ExportInfo>();
   readonly closed = output<void>();
@@ -135,15 +150,24 @@ export class HistoryExport implements OnInit, OnDestroy {
   protected readonly truncated = computed(() => this.total() > this.rows().length);
   protected readonly previewRows = computed(() => this.rows().slice(0, PREVIEW_ROWS));
   protected readonly pdfRowCount = computed(() => Math.min(this.rows().length, PDF_MAX_ROWS));
-  protected readonly excelColumns = computed(() => (this.kind() === 'sampled' ? SAMPLED_EXCEL : AUDIT_EXCEL) as unknown as ExportColumn<AnyRow>[]);
-  private readonly pdfColumns = computed(() => (this.kind() === 'sampled' ? SAMPLED_PDF : AUDIT_PDF) as unknown as ExportColumn<AnyRow>[]);
+  protected readonly excelColumns = computed(() => (this.data()?.excel ?? (this.kind() === 'sampled' ? SAMPLED_EXCEL : AUDIT_EXCEL)) as unknown as ExportColumn<AnyRow>[]);
+  private readonly pdfColumns = computed(() => (this.data()?.pdf ?? (this.kind() === 'sampled' ? SAMPLED_PDF : AUDIT_PDF)) as unknown as ExportColumn<AnyRow>[]);
   protected readonly fileName = computed(() => `${this.info().fileBase}.${this.format() === 'excel' ? 'xlsx' : 'pdf'}`);
   protected readonly canDownload = computed(
     () => !this.loading() && !this.busy() && this.rows().length > 0 && (this.format() === 'excel' || !this.pdfBuilding()),
   );
 
   ngOnInit(): void {
-    this.api.historyExport<AnyRow>(this.kind(), this.query()).subscribe({
+    const data = this.data();
+    const query = this.query();
+    if (data || !query) {
+      this.rows.set((data?.rows ?? []) as AnyRow[]);
+      this.total.set(data?.total ?? 0);
+      this.limit.set(data?.rows.length ?? 0);
+      this.loading.set(false);
+      return;
+    }
+    this.api.historyExport<AnyRow>(this.kind(), query).subscribe({
       next: (r) => {
         this.rows.set(r.rows);
         this.total.set(r.total);

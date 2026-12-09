@@ -3,7 +3,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { ActivityEvent, MODULE_NAMES, Summary } from '../../core/models';
+import { ActivityEvent, MODULE_NAMES, Summary } from '../../models';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe, CompactPipe } from '../../shared/format';
 

@@ -1,10 +1,13 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { LoginFailureEvent, LoginFailureGroup, LoginFailures } from '../../core/models';
+import { LoginFailureEvent, LoginFailureGroup, LoginFailures } from '../../models';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe } from '../../shared/format';
 import { Pager } from '../../shared/pager';
+import { ExportData, HistoryExport } from '../sql-activity/history-export';
+import { BRAND_THEME, ExportInfo } from '../sql-activity/history-export-files';
+import { CAUSES_EXCEL, CAUSES_PDF, LOG_EXCEL, LOG_PDF } from './login-failures-export';
 
 type Tab = 'causes' | 'log';
 
@@ -17,7 +20,7 @@ const DAY_CHOICES = [
 
 @Component({
   selector: 'app-login-failures',
-  imports: [DecimalPipe, AgoPipe, AutoRefresh, Pager],
+  imports: [DecimalPipe, AgoPipe, AutoRefresh, Pager, HistoryExport],
   template: `
     <div class="page-head">
       <div>
@@ -83,6 +86,13 @@ const DAY_CHOICES = [
         (input)="search.set($any($event.target).value); page.set(1)"
         style="flex: 1; max-width: 420px"
       />
+      <button
+        type="button"
+        class="btn"
+        (click)="openExport()"
+        [disabled]="exportCount() === 0"
+        title="Export what this tab shows, with the server and search filters, to Excel or PDF, with a preview first"
+      >Export…</button>
     </div>
 
     <div class="tabs">
@@ -202,6 +212,10 @@ const DAY_CHOICES = [
       <strong>Not covered:</strong> connections that never reached SQL Server (wrong server name, firewall, network), and failures on servers
       that are not in DB_SERVERS.
     </p>
+
+    @if (exporting(); as x) {
+      <app-history-export [data]="x.data" [info]="x.info" (closed)="exporting.set(null)" />
+    }
   `,
   styles: `
     .lf-reason {
@@ -235,6 +249,8 @@ export class LoginFailuresPage {
   protected readonly search = signal('');
   protected readonly page = signal(1);
   protected readonly pageSize = signal(50);
+  /** Set while the export dialog is open: the rows and filters as they were when it was opened. */
+  protected readonly exporting = signal<{ data: ExportData; info: ExportInfo } | null>(null);
 
   protected readonly rangeLabel = computed(() => DAY_CHOICES.find((c) => c.days === this.days())?.label ?? `${this.days()} days`);
   protected readonly unavailable = computed(() => (this.data()?.servers ?? []).filter((s) => !s.available));
@@ -264,8 +280,52 @@ export class LoginFailuresPage {
     return this.events().slice(start, start + this.pageSize());
   });
 
+  /** Rows the open tab would export. */
+  protected readonly exportCount = computed(() => (this.tab() === 'causes' ? this.groups().length : this.events().length));
+
   constructor() {
     this.load();
+  }
+
+  /** Opens the export dialog for the open tab, as filtered. Log lines are all pages, up to the limit the server sends. */
+  openExport(): void {
+    const data = this.data();
+    if (!data) return;
+    const causes = this.tab() === 'causes';
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
+    const details: [string, string][] = [
+      ['Period', `Last ${this.rangeLabel()} (from ${data.from.slice(0, 16)})`],
+      ['Servers', this.server() || data.servers.map((s) => s.server).join(', ')],
+    ];
+    if (this.search().trim()) details.push(['Search', this.search().trim()]);
+    details.push(['Failed logins in the period', data.total.toLocaleString()]);
+    const notes = ['Read from each SQL Server\'s error log (lines containing "Login failed").'];
+    const filtered = !!this.server() || !!this.search().trim();
+    // The server sends only the newest log lines: say so when the list is cut short.
+    const cut = !causes && data.total > data.eventLimit;
+    if (cut) notes.push(`Only the newest ${data.eventLimit} log lines are listed; "By cause" counts all of them.`);
+    for (const s of this.unavailable()) notes.push(`${s.server} could not be read, so its failed logins are missing.`);
+    this.exporting.set({
+      data: {
+        rows: causes ? this.groups() : this.events(),
+        total: cut && !filtered ? data.total : this.exportCount(),
+        excel: (causes ? CAUSES_EXCEL : LOG_EXCEL) as ExportData['excel'],
+        pdf: (causes ? CAUSES_PDF : LOG_PDF) as ExportData['pdf'],
+        pdfNote: causes
+          ? 'The PDF is a landscape A4 summary in the same colours as this page. Excel has the same rows with more columns.'
+          : 'The PDF is a landscape A4 list in the same colours as this page.',
+      },
+      info: {
+        title: causes ? 'Login failures by cause' : 'Login failures: error log lines',
+        details,
+        note: notes.join(' '),
+        fileBase: `sql-monitor-login-failures-${causes ? 'by-cause' : 'log-lines'}-${stamp}`,
+        sheet: causes ? 'By cause' : 'Log lines',
+        theme: BRAND_THEME,
+      },
+    });
   }
 
   load(refresh = false): void {

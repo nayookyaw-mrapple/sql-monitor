@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { AuditEvent, HistoryQuery, HistoryStatus, SampledActivity, SqlScope } from '../../core/models';
+import { AuditEvent, HistoryQuery, HistoryStatus, SampledActivity, SqlScope } from '../../models';
 import { DateRange, RangeChange, RangeKey, resolveRange } from '../../shared/date-range';
 import { AgoPipe, actionClass, duration } from '../../shared/format';
 import { Pager } from '../../shared/pager';

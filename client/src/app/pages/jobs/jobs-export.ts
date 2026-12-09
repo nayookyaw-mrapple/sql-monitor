@@ -1,0 +1,60 @@
+/** Columns of the SQL Agent jobs export. The files themselves are built by the shared export code. */
+import { AgentJob, JobStatus } from '../../models';
+import { duration } from '../../shared/format';
+import { ExportColumn, ExportTone } from '../sql-activity/history-export-files';
+
+const LABEL: Record<JobStatus, string> = {
+  failed: 'Failed',
+  retry: 'Retrying',
+  cancelled: 'Cancelled',
+  running: 'Running',
+  succeeded: 'Succeeded',
+  never: 'Never run',
+};
+
+/** The same colours as the outcome labels on the page. */
+const TONE: Record<JobStatus, ExportTone> = { failed: 'error', retry: 'warning', cancelled: 'warning', running: 'info', succeeded: 'ok', never: 'off' };
+
+const outcome = (j: AgentJob) => LABEL[j.status] + (j.enabled ? '' : ' (disabled)');
+const took = (j: AgentJob) => (j.lastSeconds === null ? '' : duration(j.lastSeconds * 1000));
+const clip = (s: string | null, max: number) => (!s ? '' : s.length > max ? `${s.slice(0, max - 1)}…` : s);
+/** The failing step and what it said when there is one, else the job's own outcome message. */
+const message = (j: AgentJob) => (j.failedStep ? `Step ${j.failedStep}: ${j.failedMessage ?? ''}` : (j.lastMessage ?? ''));
+const runs = (j: AgentJob) => [...j.procs, ...j.files];
+
+export const JOBS_EXCEL: ExportColumn<AgentJob>[] = [
+  { header: 'Job', width: 46, value: (j) => j.name },
+  { header: 'Last outcome', width: 16, value: (j) => LABEL[j.status], tone: (j) => TONE[j.status] },
+  { header: 'Enabled', width: 9, value: (j) => (j.enabled ? 'Yes' : 'No'), tone: (j) => (j.enabled ? null : 'off') },
+  { header: 'Last run', width: 21, value: (j) => j.lastRunAt },
+  { header: 'Took', width: 13, value: took, numeric: true },
+  { header: 'Took (seconds)', width: 14, value: (j) => j.lastSeconds, numeric: true },
+  { header: 'Running since', width: 21, value: (j) => j.runningSince },
+  { header: 'Next run', width: 21, value: (j) => j.nextRunAt },
+  { header: 'Runs (7 days)', width: 13, value: (j) => j.runs7d, numeric: true },
+  { header: 'Failed (7 days)', width: 14, value: (j) => j.failed7d, numeric: true, tone: (j) => (j.failed7d > 0 ? 'error' : null) },
+  { header: 'Last failed', width: 21, value: (j) => j.lastFailedAt },
+  { header: 'Failed step', width: 30, value: (j) => j.failedStep },
+  { header: 'Step error', width: 90, value: (j) => j.failedMessage },
+  { header: 'Job message', width: 90, value: (j) => j.lastMessage },
+  { header: 'Procedures', width: 50, value: (j) => j.procs.join(', ') },
+  { header: 'Files and packages', width: 50, value: (j) => j.files.join(', ') },
+  { header: 'Step types', width: 24, value: (j) => j.kinds.join(', ') },
+  { header: 'Steps', width: 7, value: (j) => j.steps, numeric: true },
+  { header: 'Category', width: 24, value: (j) => j.category },
+  { header: 'Owner', width: 24, value: (j) => j.owner },
+  { header: 'Description', width: 60, value: (j) => j.description },
+  { header: 'Modified', width: 21, value: (j) => j.modifiedAt },
+];
+
+/** `width` here is a share of the page. */
+export const JOBS_PDF: ExportColumn<AgentJob>[] = [
+  { header: 'Job', width: 19, value: (j) => [j.name, j.category].filter(Boolean).join('\n') },
+  { header: 'What it runs', width: 17, value: (j) => clip(runs(j).slice(0, 3).join('\n') || j.preview, 200) + (runs(j).length > 3 ? `\n+${runs(j).length - 3} more` : '') },
+  { header: 'Last outcome', width: 9, value: (j) => outcome(j).toUpperCase(), tone: (j) => TONE[j.status] },
+  { header: 'Last run', width: 10, value: (j) => (j.runningSince ? `running since\n${j.runningSince.slice(0, 19)}` : (j.lastRunAt?.slice(0, 19) ?? '')) },
+  { header: 'Took', width: 6, value: took, numeric: true },
+  { header: 'Next run', width: 9, value: (j) => j.nextRunAt?.slice(0, 16) ?? 'not scheduled' },
+  { header: '7 days', width: 6, value: (j) => (j.failed7d ? `${j.runs7d} runs\n${j.failed7d} failed` : `${j.runs7d} runs`), numeric: true, tone: (j) => (j.failed7d > 0 ? 'error' : null) },
+  { header: 'Error / message', width: 24, value: (j) => clip(message(j), 320) },
+];

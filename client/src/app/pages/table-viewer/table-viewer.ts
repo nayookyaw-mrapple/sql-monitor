@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Subject, catchError, filter, map, of, switchMap, takeUntil, tap } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { RowsPage, RowsQuery, TableDetail } from '../../core/models';
+import { RowsPage, RowsQuery, TableDetail } from '../../models';
 import { CellPipe, CompactPipe, RLS_LABEL, actionClass } from '../../shared/format';
 import { DateRange, RangeChange, normalizeRange, resolveRange } from '../../shared/date-range';
 import { Pager } from '../../shared/pager';

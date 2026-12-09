@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { LatestChangeRow, MODULE_NAMES, MonitorStatus } from '../../core/models';
+import { LatestChangeRow, MODULE_NAMES, MonitorStatus } from '../../models';
 import { AgoPipe, CellPipe, actionClass } from '../../shared/format';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { DateRange, RangeChange, normalizeRange, resolveRange } from '../../shared/date-range';

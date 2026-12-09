@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { BlockingSession, Deadlock, LockRow, OpenTransaction, ProcStat, RunningRequest, SqlLive, SqlScope } from '../../core/models';
+import { BlockingSession, Deadlock, LockRow, OpenTransaction, ProcStat, RunningRequest, SqlLive, SqlScope } from '../../models';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe, duration, parseDbDate } from '../../shared/format';
 import { Pager } from '../../shared/pager';
