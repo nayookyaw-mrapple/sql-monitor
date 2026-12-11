@@ -246,9 +246,23 @@ running / succeeded / disabled. Each row shows the last outcome, when it ran and
 runs and failures in the last 7 days, and the error of the step that failed. Clicking a job opens its recent runs
 (every step with its message, SQL error number and retries) and the command of each step.
 
+**Jobs that are not running.** A disabled job is marked "Switched off" with when it was last changed (for a disabled
+job that is usually when it was switched off), and opening it says plainly that nothing it does is happening. An
+enabled job without an active schedule is marked "No schedule". Search for a folder or procedure to find the job
+that uses it and see whether that job runs at all. Two things survive after Agent has cleared a job's history rows,
+and the page uses both: the job's own last outcome (`sysjobservers`), and each step's last outcome
+(`sysjobsteps`). So a step that failed is still shown, also when the job went on and ended as succeeded
+(filter "A step failed in its last run").
+
+**Who switched a job off** cannot be shown for certain: SQL Server does not record who changes a job. The page shows
+what it does record: when the job was last changed, its owner, and who started or stopped its last run (read from
+the job's outcome message; a run started by hand names the login). Knowing it for certain needs a SQL Server Audit
+on `msdb.dbo.sp_update_job`, which a DBA would have to create.
+
 Read from `msdb.dbo.sysjobs`, `sysjobhistory` and `sysjobsteps` (the same access as the Agent source above).
-Category, "running now" and next run also need `SELECT` on `msdb.dbo.syscategories` and `sysjobactivity`; without
-it the page still works and shows the grant script. Agent keeps a limited history (by default 100 rows per job),
+Category, "running now" and next run also need `SELECT` on `msdb.dbo.syscategories` and `sysjobactivity`; the
+outcome after the history is cleared needs `sysjobservers`, and schedules need `sysjobschedules` and
+`sysschedules`. Without them the page still works, minus those parts, and shows the grant script. Agent keeps a limited history (by default 100 rows per job),
 so older runs are not available. Code: `server/src/API/Services/AgentJobService.cs`, `client/src/app/pages/agent-jobs`.
 
 **Export.** "Export…" opens the shared preview dialog (Excel or PDF) for the jobs listed, as filtered and sorted. The

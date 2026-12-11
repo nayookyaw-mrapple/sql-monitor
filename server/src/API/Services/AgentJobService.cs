@@ -9,6 +9,62 @@ namespace API.Services
     /// is ever started or stopped. Category, "running now" and next run come from syscategories and
     /// sysjobactivity when the login can read them.
     /// </summary>
+    /// <summary>Reading the "last run" columns SQL Server Agent keeps on a job and on each step.</summary>
+    public static class AgentRun
+    {
+        /// <summary>A run date (yyyymmdd) and time (hhmmss) as a time; null when there was no run (date 0).</summary>
+        public static DateTime? Time(object? date, object? time)
+        {
+            var d = Js.ToLong(date);
+            var t = Math.Max(0, Js.ToLong(time));
+            if (d <= 0) return null;
+            try
+            {
+                return new DateTime((int)(d / 10000), (int)(d / 100 % 100), (int)(d % 100), (int)(t / 10000), (int)(t / 100 % 100), (int)(t % 100));
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>A run duration (hhmmss, hours may pass 99) in seconds.</summary>
+        public static long Seconds(object? duration)
+        {
+            var d = Math.Max(0, Js.ToLong(duration));
+            return d / 10000 * 3600 + d / 100 % 100 * 60 + d % 100;
+        }
+
+        /// <summary>
+        /// Who or what started the run, from the job's outcome message: "User MRA\jane.doe" (by hand),
+        /// "Schedule 73 (Every 5 minutes)", "Start Sequence 0" (when Agent started). Null when the message does not say.
+        /// </summary>
+        public static string? StartedBy(string? message) => Named(ActivityPatterns.JobInvokedBy, message);
+
+        /// <summary>Who stopped the run before it finished ("User MRA\jane.doe"), from the job's outcome message.</summary>
+        public static string? StoppedBy(string? message) => Named(ActivityPatterns.JobStoppedBy, message);
+
+        /// <summary>The login when a run was started or stopped by a person ("User MRA\jane.doe" gives "MRA\jane.doe"); else null.</summary>
+        public static string? Person(string? startedOrStoppedBy) =>
+            startedOrStoppedBy != null && startedOrStoppedBy.StartsWith("User ", StringComparison.OrdinalIgnoreCase) ? startedOrStoppedBy.Substring(5).Trim() : null;
+
+        private static string? Named(System.Text.RegularExpressions.Regex pattern, string? message)
+        {
+            var m = pattern.Match(message ?? "");
+            return m.Success ? m.Groups[1].Value.Trim() : null;
+        }
+
+        /// <summary>A last-run outcome in words; null when Agent does not know it (5) or there is none.</summary>
+        public static string? Outcome(object? outcome) => outcome is null ? null : Js.ToLong(outcome) switch
+        {
+            0 => "failed",
+            1 => "succeeded",
+            2 => "retry",
+            3 => "cancelled",
+            _ => null,
+        };
+    }
+
     public sealed class AgentJobService
     {
         /// <summary>sysjobhistory.run_duration (HHMMSS as a number) in seconds.</summary>
@@ -51,8 +107,9 @@ namespace API.Services
             {
                 // What each job runs: the command of every step (first 8000 characters is plenty to read names from).
                 var stepsTask = _db.ReadQueryAsync(
-                    $@"SELECT CONVERT(varchar(36), s.job_id) AS jobId, s.step_id AS stepId, s.subsystem, LEFT(s.command, {SqlLimits.JobListCommandLength}) AS command,
-                             s.output_file_name AS outputFile
+                    $@"SELECT CONVERT(varchar(36), s.job_id) AS jobId, s.step_id AS stepId, s.step_name AS stepName, s.subsystem,
+                             LEFT(s.command, {SqlLimits.JobListCommandLength}) AS command, s.output_file_name AS outputFile,
+                             s.last_run_outcome AS lastOutcome, s.last_run_date AS lastDate, s.last_run_time AS lastTime
                       FROM msdb.dbo.sysjobsteps s ORDER BY s.job_id, s.step_id",
                     new QueryOptions { Pool = PoolName.Msdb, Dirty = true, Signal = signal });
                 var jobsTask = _db.ReadQueryAsync(
@@ -87,27 +144,48 @@ namespace API.Services
                 return new { server, available = false, reason = err.Message, extras = false, jobs = Array.Empty<object>() };
             }
 
-            // Optional: needs SELECT on two more msdb tables. Without it the list still works, minus these columns.
+            // Optional: each needs SELECT on more msdb tables. Without it the list still works, minus those columns.
+            // They are asked for together, so the page does not wait for one after the other.
+            async Task<List<Row>?> Optional(string sql)
+            {
+                try
+                {
+                    return await _db.ReadQueryAsync(sql, new QueryOptions { Pool = PoolName.Msdb, Dirty = true, Signal = signal });
+                }
+                catch (Exception err) when (err is not CancelledError)
+                {
+                    return null; // no access to these tables
+                }
+            }
+
+            var extrasTask = Optional(
+                @"SELECT CONVERT(varchar(36), j.job_id) AS jobId, c.name AS category,
+                         CASE WHEN a.start_execution_date IS NOT NULL AND a.stop_execution_date IS NULL THEN a.start_execution_date END AS runningSince,
+                         a.next_scheduled_run_date AS nextRunAt
+                  FROM msdb.dbo.sysjobs j
+                  LEFT JOIN msdb.dbo.syscategories c ON c.category_id = j.category_id
+                  LEFT JOIN msdb.dbo.sysjobactivity a ON a.job_id = j.job_id
+                       AND a.session_id = (SELECT MAX(session_id) FROM msdb.dbo.sysjobactivity)");
+            // The job's own "last run" summary: still there after its history rows have been cleared away.
+            var summaryTask = Optional(
+                @"SELECT CONVERT(varchar(36), v.job_id) AS jobId, v.last_run_outcome AS outcome, v.last_run_date AS runDate, v.last_run_time AS runTime,
+                         v.last_run_duration AS duration, v.last_outcome_message AS message
+                  FROM msdb.dbo.sysjobservers v");
+            var schedulesTask = Optional(
+                @"SELECT CONVERT(varchar(36), js.job_id) AS jobId, s.name, s.enabled
+                  FROM msdb.dbo.sysjobschedules js JOIN msdb.dbo.sysschedules s ON s.schedule_id = js.schedule_id
+                  ORDER BY s.name");
+            // How far back the run history goes: SQL Server Agent keeps a number of rows, not a number of days.
+            var keptTask = Optional("SELECT MIN(CONVERT(datetime, CONVERT(char(8), h.run_date))) AS oldest, COUNT(*) AS n FROM msdb.dbo.sysjobhistory h WHERE h.run_date > 0");
+            await Task.WhenAll(extrasTask, summaryTask, schedulesTask, keptTask);
+
             var extras = new Dictionary<string, Row>();
-            var hasExtras = false;
-            try
-            {
-                var more = await _db.ReadQueryAsync(
-                    @"SELECT CONVERT(varchar(36), j.job_id) AS jobId, c.name AS category,
-                             CASE WHEN a.start_execution_date IS NOT NULL AND a.stop_execution_date IS NULL THEN a.start_execution_date END AS runningSince,
-                             a.next_scheduled_run_date AS nextRunAt
-                      FROM msdb.dbo.sysjobs j
-                      LEFT JOIN msdb.dbo.syscategories c ON c.category_id = j.category_id
-                      LEFT JOIN msdb.dbo.sysjobactivity a ON a.job_id = j.job_id
-                           AND a.session_id = (SELECT MAX(session_id) FROM msdb.dbo.sysjobactivity)",
-                    new QueryOptions { Pool = PoolName.Msdb, Dirty = true, Signal = signal });
-                foreach (var m in more) extras[(string)m["jobId"]!] = m;
-                hasExtras = true;
-            }
-            catch (Exception err) when (err is not CancelledError)
-            {
-                /* no access to sysjobactivity / syscategories */
-            }
+            foreach (var m in extrasTask.Result ?? new List<Row>()) extras[(string)m["jobId"]!] = m;
+            var hasExtras = extrasTask.Result != null;
+            var summaries = new Dictionary<string, Row>();
+            foreach (var m in summaryTask.Result ?? new List<Row>()) summaries[(string)m["jobId"]!] = m;
+            var hasSchedules = schedulesTask.Result != null;
+            var schedulesByJob = (schedulesTask.Result ?? new List<Row>()).ToLookup(r => (string)r["jobId"]!);
 
             var stepsByJob = stepRows.ToLookup(r => (string)r["jobId"]!);
 
@@ -123,6 +201,24 @@ namespace API.Services
                 var enabled = Js.Truthy(r["enabled"]);
                 var runningSince = Serialize.Value(x?["runningSince"]);
                 var description = Trimmed(r["description"]);
+
+                // No run left in the history: take the outcome from the job's own summary.
+                var historyKept = r["lastStatus"] is not null;
+                summaries.TryGetValue(id, out var summary);
+                var summaryAt = summary is null ? null : AgentRun.Time(summary["runDate"], summary["runTime"]);
+                var summaryStatus = summaryAt is null ? null : AgentRun.Outcome(summary!["outcome"]);
+                var fromSummary = !historyKept && summaryStatus != null;
+
+                // Steps whose own last run failed. A job can go on after a failed step and still end as succeeded.
+                var stepFailures = jobSteps
+                    .Where(s => Js.ToLong(s["lastDate"]) > 0 && Js.ToLong(s["lastOutcome"]) == 0)
+                    .Select(s => new { step = $"{s["stepId"]} · {s["stepName"]}", at = Serialize.Value(AgentRun.Time(s["lastDate"], s["lastTime"])) })
+                    .ToList();
+                var outcomeMessage = fromSummary ? Trimmed(summary!["message"]) : Trimmed(r["lastMessage"]);
+                var startedBy = AgentRun.StartedBy(outcomeMessage);
+                var stoppedBy = AgentRun.StoppedBy(outcomeMessage);
+                var jobSchedules = schedulesByJob[id].ToList();
+                var activeSchedules = jobSchedules.Where(s => Js.Truthy(s["enabled"])).Select(s => Js.Str(s["name"])).ToList();
                 return (object)new
                 {
                     jobId = id,
@@ -139,10 +235,20 @@ namespace API.Services
                     preview = JobCommand.Preview(commands.FirstOrDefault(), Limits.JobPreviewLength),
                     // Not shown: lets the search box find a job by anything in its commands.
                     commandText = JobCommand.Preview(string.Join(" | ", commands), Limits.JobSearchTextLength),
-                    status = runningSince != null ? "running" : StatusName(r["lastStatus"]),
-                    lastRunAt = Serialize.Value(r["lastRunAt"]),
-                    lastSeconds = Js.ToNullableLong(r["lastSeconds"]),
-                    lastMessage = Trimmed(r["lastMessage"]),
+                    status = runningSince != null ? "running" : fromSummary ? summaryStatus! : StatusName(r["lastStatus"]),
+                    lastRunAt = fromSummary ? Serialize.Value(summaryAt) : Serialize.Value(r["lastRunAt"]),
+                    lastSeconds = fromSummary ? AgentRun.Seconds(summary!["duration"]) : Js.ToNullableLong(r["lastSeconds"]),
+                    lastMessage = outcomeMessage,
+                    // Who or what started the last run, and the person when it was started or stopped by hand.
+                    startedBy,
+                    startedByPerson = AgentRun.Person(startedBy),
+                    stoppedByPerson = AgentRun.Person(stoppedBy),
+                    historyKept,
+                    stepFailures,
+                    // Null when the schedules could not be read.
+                    schedules = hasSchedules ? activeSchedules : null,
+                    schedulesOff = jobSchedules.Count - activeSchedules.Count,
+                    scheduled = hasSchedules ? activeSchedules.Count > 0 : (bool?)null,
                     failedStep = r["failedStepId"] is null ? null : $"{r["failedStepId"]} · {r["failedStepName"]}",
                     failedMessage = Trimmed(r["failedMessage"]),
                     lastFailedAt = Serialize.Value(r["lastFailedAt"]),
@@ -154,23 +260,11 @@ namespace API.Services
                 };
             }).ToList();
 
-            // How far back the run history goes: SQL Server Agent keeps a number of rows, not a number of days.
-            string? historySince = null;
-            long historyRows = 0;
-            try
-            {
-                var kept = await _db.ReadQueryAsync(
-                    "SELECT MIN(CONVERT(datetime, CONVERT(char(8), h.run_date))) AS oldest, COUNT(*) AS n FROM msdb.dbo.sysjobhistory h WHERE h.run_date > 0",
-                    new QueryOptions { Pool = PoolName.Msdb, Dirty = true, Signal = signal });
-                historySince = Js.Text(Serialize.Value(kept.FirstOrDefault()?["oldest"]));
-                historyRows = Js.ToLong(kept.FirstOrDefault()?["n"]);
-            }
-            catch (Exception err) when (err is not CancelledError)
-            {
-                /* shown as unknown */
-            }
+            var kept = keptTask.Result?.FirstOrDefault();
+            var historySince = Js.Text(Serialize.Value(kept?["oldest"]));
+            var historyRows = Js.ToLong(kept?["n"]);
 
-            object data = new { server, available = true, reason = (string?)null, extras = hasExtras, historySince, historyRows, jobs };
+            object data = new { server, available = true, reason = (string?)null, extras = hasExtras, schedulesKnown = hasSchedules, historySince, historyRows, jobs };
             _cache[server] = (Js.NowMs(), data);
             return data;
         }
@@ -181,7 +275,8 @@ namespace API.Services
             SqlParam[] Params() => new[] { P.VarChar("id", 36, jobId.ToString()) };
             var stepsTask = _db.ReadQueryAsync(
                 $@"SELECT s.step_id AS stepId, s.step_name AS name, s.subsystem, s.database_name AS db, LEFT(s.command, {SqlLimits.JobDetailCommandLength}) AS command,
-                         s.output_file_name AS outputFile
+                         s.output_file_name AS outputFile,
+                         s.last_run_outcome AS lastOutcome, s.last_run_date AS lastDate, s.last_run_time AS lastTime, s.last_run_duration AS lastDuration
                   FROM msdb.dbo.sysjobsteps s WHERE s.job_id = CONVERT(uniqueidentifier, @id) ORDER BY s.step_id",
                 new QueryOptions { Pool = PoolName.Msdb, Dirty = true, Signal = signal, Params = Params() });
             var historyTask = _db.ReadQueryAsync(
@@ -238,6 +333,10 @@ namespace API.Services
                 outputFile = Trimmed(s["outputFile"]) is { Length: > 0 } f ? f : null,
                 procs = JobCommand.Procedures(s["subsystem"] as string, s["command"] as string),
                 files = JobCommand.Files(s["command"] as string),
+                // The step's own last run, kept by Agent on the step even after the history rows are gone.
+                lastStatus = AgentRun.Time(s["lastDate"], s["lastTime"]) is null ? null : AgentRun.Outcome(s["lastOutcome"]),
+                lastRunAt = Serialize.Value(AgentRun.Time(s["lastDate"], s["lastTime"])),
+                lastSeconds = AgentRun.Time(s["lastDate"], s["lastTime"]) is null ? (long?)null : AgentRun.Seconds(s["lastDuration"]),
             }).ToList();
             return new { steps, runs };
         }

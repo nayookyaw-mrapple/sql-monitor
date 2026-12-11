@@ -472,6 +472,10 @@ namespace API.Services
             "-- SQL Agent jobs page: category, running now and next run.",
             $"GRANT SELECT ON dbo.syscategories TO [{user}];",
             $"GRANT SELECT ON dbo.sysjobactivity TO [{user}];",
+            "-- SQL Agent jobs page: last outcome after the history is cleared, and whether a job has a schedule.",
+            $"GRANT SELECT ON dbo.sysjobservers TO [{user}];",
+            $"GRANT SELECT ON dbo.sysjobschedules TO [{user}];",
+            $"GRANT SELECT ON dbo.sysschedules TO [{user}];",
         });
     }
 }

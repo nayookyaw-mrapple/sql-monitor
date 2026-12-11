@@ -201,5 +201,11 @@ namespace API.Constants
     {
         /// <summary>The job id and step number in the program name of a SQL Agent session ("… Job 0x… : Step 3").</summary>
         public static readonly Regex JobStep = new(@"Job (0x[0-9A-F]{32}) : Step (\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>Who or what started a job run, in its outcome message ("The Job was invoked by User MRA\jane.doe.  The last step…").</summary>
+        public static readonly Regex JobInvokedBy = new(@"The Job was invoked by (.+?)\.(?:\s+The |\s*$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>Who stopped a job run, in its outcome message ("…stopped prior to completion by User MRA\jane.doe.  The Job…").</summary>
+        public static readonly Regex JobStoppedBy = new(@"stopped prior to completion by (.+?)\.(?:\s+The |\s*$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     }
 }

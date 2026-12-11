@@ -11,7 +11,7 @@ import { ExportInfo } from '../sql-activity/history-export-files';
 import { JOBS_EXCEL, JOBS_PDF } from './agent-jobs-export';
 import { BRAND_THEME, COPIED_FEEDBACK_MS, JOB_RUNS_SHOWN, JOB_STATUS_CLASS, JOB_STATUS_LABEL, JOB_STATUS_RANK, PAGE_REFRESH } from '../../constants';
 
-type Filter = 'all' | 'failed' | 'running' | 'succeeded' | 'never' | 'disabled';
+type Filter = 'all' | 'failed' | 'stepFailed' | 'running' | 'succeeded' | 'never' | 'disabled' | 'unscheduled';
 type SortKey = 'status' | 'name' | 'lastRunAt' | 'lastSeconds' | 'nextRunAt' | 'failed7d';
 
 @Component({
@@ -57,6 +57,8 @@ export class AgentJobsPage {
       running: jobs.filter((j) => j.status === 'running').length,
       succeeded: jobs.filter((j) => j.status === 'succeeded').length,
       never: jobs.filter((j) => j.status === 'never').length,
+      stepFailed: jobs.filter((j) => j.stepFailures.length > 0).length,
+      unscheduled: jobs.filter((j) => this.matches(j, 'unscheduled')).length,
     };
   });
 
@@ -112,7 +114,9 @@ export class AgentJobsPage {
       running: 'Running now',
       succeeded: 'Succeeded',
       never: 'Never run',
-      disabled: 'Disabled',
+      disabled: 'Switched off (disabled)',
+      stepFailed: 'A step failed in its last run',
+      unscheduled: 'Enabled, but no active schedule',
     };
     const c = this.counts();
     const details: [string, string][] = [
@@ -120,7 +124,7 @@ export class AgentJobsPage {
       ['Showing', filters[this.filter()]],
     ];
     if (this.search().trim()) details.push(['Search', this.search().trim()]);
-    details.push(['Jobs on the server', `${d.jobs.length} (${c.failed} failed, ${c.running} running, ${c.succeeded} succeeded, ${c.never} never run, ${c.disabled} disabled)`]);
+    details.push(['Jobs on the server', `${d.jobs.length} (${c.failed} failed, ${c.running} running, ${c.succeeded} succeeded, ${c.never} never run, ${c.disabled} switched off)`]);
     const notes = ['Read from msdb.dbo.sysjobs and sysjobhistory. The outcome is that of the last run of each job.'];
     if (d.historySince) notes.push(`SQL Server Agent keeps a fixed number of history rows: run history goes back to ${d.historySince.slice(0, 10)}.`);
     if (!d.extras) notes.push('Running now, next run and category could not be read with this login.');
@@ -197,6 +201,19 @@ export class AgentJobsPage {
     return j.procs.length + j.files.length - procs - files;
   }
 
+  /** Why a job will not run by itself, in a few words; null when it will. */
+  protected notRunning(j: AgentJob): string | null {
+    if (!j.enabled) return 'Switched off';
+    return j.scheduled === false ? 'No schedule' : null;
+  }
+
+  /** The schedules of a job in one line. */
+  protected scheduleText(j: AgentJob): string {
+    if (j.schedules === null) return 'Could not be read with this login';
+    const off = j.schedulesOff ? ` · ${j.schedulesOff} more switched off` : '';
+    return (j.schedules.length ? j.schedules.join(', ') : 'None active') + off;
+  }
+
   protected statusLabel(s: JobStatus): string {
     return JOB_STATUS_LABEL[s] ?? s;
   }
@@ -226,6 +243,10 @@ export class AgentJobsPage {
         return j.status === 'failed' || j.status === 'cancelled' || j.status === 'retry';
       case 'disabled':
         return !j.enabled;
+      case 'stepFailed':
+        return j.stepFailures.length > 0;
+      case 'unscheduled':
+        return j.enabled && j.scheduled === false;
       case 'all':
         return true;
       default:

@@ -53,7 +53,7 @@
       <button type="button" class="stat stat-btn" [class.active]="filter() === 'failed'" [class.stat-bad]="counts().failed > 0" (click)="filter.set('failed')">
         <div class="stat-label">Last run failed</div>
         <div class="stat-value">{{ counts().failed }}</div>
-        <div class="stat-foot">{{ counts().failed7d }} job(s) had a failure in 7 days</div>
+        <div class="stat-foot">{{ counts().failed7d }} job(s) had a failure in 7 days · {{ counts().stepFailed }} with a failed step</div>
       </button>
       <button type="button" class="stat stat-btn" [class.active]="filter() === 'running'" (click)="filter.set('running')">
         <div class="stat-label">Running now</div>
@@ -65,10 +65,12 @@
         <div class="stat-value">{{ counts().succeeded }}</div>
         <div class="stat-foot">{{ counts().never }} never run</div>
       </button>
-      <button type="button" class="stat stat-btn" [class.active]="filter() === 'disabled'" (click)="filter.set('disabled')">
-        <div class="stat-label">Disabled</div>
+      <button type="button" class="stat stat-btn stat-off" [class.active]="filter() === 'disabled'" (click)="filter.set('disabled')">
+        <div class="stat-label">Switched off</div>
         <div class="stat-value">{{ counts().disabled }}</div>
-        <div class="stat-foot">will not run on schedule</div>
+        <div class="stat-foot">
+          disabled: will not run on schedule{{ d.schedulesKnown && counts().unscheduled ? ' · ' + counts().unscheduled + ' more enabled without a schedule' : '' }}
+        </div>
       </button>
     </div>
 
@@ -83,10 +85,14 @@
       <select [value]="filter()" (change)="filter.set($any($event.target).value)" aria-label="Status">
         <option value="all" [selected]="filter() === 'all'">All jobs</option>
         <option value="failed" [selected]="filter() === 'failed'">Failed / cancelled</option>
+        <option value="stepFailed" [selected]="filter() === 'stepFailed'">A step failed in its last run</option>
         <option value="running" [selected]="filter() === 'running'">Running now</option>
         <option value="succeeded" [selected]="filter() === 'succeeded'">Succeeded</option>
         <option value="never" [selected]="filter() === 'never'">Never run</option>
-        <option value="disabled" [selected]="filter() === 'disabled'">Disabled</option>
+        <option value="disabled" [selected]="filter() === 'disabled'">Switched off (disabled)</option>
+        @if (d.schedulesKnown) {
+          <option value="unscheduled" [selected]="filter() === 'unscheduled'">Enabled, but no active schedule</option>
+        }
       </select>
       <button
         type="button"
@@ -131,7 +137,12 @@
           </thead>
           <tbody>
             @for (j of rows(); track j.jobId) {
-              <tr (click)="open(j)" [class.row-bad]="j.status === 'failed'" [class.row-warn]="j.status === 'retry' || j.status === 'cancelled'">
+              <tr
+                (click)="open(j)"
+                [class.row-bad]="j.enabled && j.status === 'failed'"
+                [class.row-warn]="j.enabled && (j.status === 'retry' || j.status === 'cancelled')"
+                [class.row-off]="!j.enabled"
+              >
                 <td class="job">
                   <div class="proc">{{ j.name }}</div>
                   <div class="muted small job-sub" [title]="j.description ?? ''">
@@ -155,7 +166,12 @@
                 <td class="nowrap">
                   <span class="sev" [class]="statusClass(j.status)">{{ statusLabel(j.status) }}</span>
                   @if (!j.enabled) {
-                    <span class="sev sev-off" title="The job is disabled: it will not run on its schedule">Disabled</span>
+                    <span class="sev sev-off" title="The job is disabled: it will not run on its schedule">Switched off</span>
+                    <div class="muted small" [title]="'Last changed ' + (j.modifiedAt ?? '') + '. For a disabled job this is usually when it was switched off.'">
+                      changed {{ j.modifiedAt | ago }}
+                    </div>
+                  } @else if (j.scheduled === false) {
+                    <span class="sev sev-off" title="Enabled, but it has no active schedule: it only runs when started by hand or by another job">No schedule</span>
                   }
                   @if (j.runningSince) {
                     <div class="muted small">for {{ fmt(since(j.runningSince)) }}</div>
@@ -165,6 +181,11 @@
                   @if (j.lastRunAt) {
                     {{ j.lastRunAt | cell }}
                     <div class="muted small">{{ j.lastRunAt | ago }}</div>
+                    @if (j.stoppedByPerson) {
+                      <div class="small who" title="This login stopped the last run before it finished">stopped by {{ j.stoppedByPerson }}</div>
+                    } @else if (j.startedByPerson) {
+                      <div class="small who" title="This login started the last run by hand, not a schedule">by hand: {{ j.startedByPerson }}</div>
+                    }
                   } @else {
                     <span class="muted">—</span>
                   }
@@ -174,7 +195,7 @@
                   @if (j.nextRunAt) {
                     {{ j.nextRunAt | cell }}
                   } @else {
-                    <span class="muted">{{ !j.enabled ? 'disabled' : d.extras ? 'not scheduled' : '—' }}</span>
+                    <span class="muted">{{ !j.enabled ? 'switched off' : j.scheduled === false ? 'no schedule' : d.extras ? 'not scheduled' : '—' }}</span>
                   }
                 </td>
                 <td class="num nowrap">
@@ -186,6 +207,13 @@
                 <td class="msg">
                   @if (j.failedMessage) {
                     <div class="small"><strong>Step {{ j.failedStep }}</strong></div>
+                  }
+                  @if (!j.failedMessage && j.stepFailures.length) {
+                    <div class="small neg" title="This step failed the last time it ran. The job went on, so its own outcome can still be succeeded.">
+                      <strong>Step {{ j.stepFailures[0].step }} failed</strong> {{ j.stepFailures[0].at | ago }}{{
+                        j.stepFailures.length > 1 ? ' · +' + (j.stepFailures.length - 1) + ' more step(s)' : ''
+                      }}
+                    </div>
                   }
                   <div class="clamp small">{{ j.failedMessage ?? j.lastMessage }}</div>
                 </td>
@@ -211,6 +239,40 @@
       <h2>{{ j.name }}</h2>
       <button type="button" class="btn" (click)="selected.set(null)">✕</button>
     </div>
+
+    @if (!j.enabled) {
+      <div class="banner warn">
+        <strong>This job is switched off.</strong> It is disabled, so it does not run on its schedule and nothing it does is happening:
+        no files are picked up or written, and no new errors will appear for it. It was last changed
+        <strong>{{ j.modifiedAt | cell }}</strong> ({{ j.modifiedAt | ago }}), which for a disabled job is usually when it was switched off.
+        {{ j.lastRunAt ? 'Its last run was ' + (j.lastRunAt | cell) + ' (' + (j.lastRunAt | ago) + ').' : 'No run of it is recorded.' }}
+        <div class="small who-note">
+          <strong>Who switched it off?</strong> SQL Server does not record who changes a job, so this cannot be shown for certain.
+          @if (j.stoppedByPerson || j.startedByPerson) {
+            The closest clue: its last run was
+            {{ j.stoppedByPerson ? 'stopped by ' + j.stoppedByPerson : 'started by hand by ' + j.startedByPerson }}
+            ({{ j.lastRunAt | cell }}).
+          } @else {
+            Its last run was started by {{ j.startedBy ?? 'something the job did not record' }}, not by a person.
+          }
+          The job's owner is {{ j.owner ?? 'unknown' }}.
+        </div>
+      </div>
+    } @else if (j.scheduled === false) {
+      <div class="banner warn">
+        <strong>This job has no active schedule.</strong> It is enabled, but it only runs when someone starts it by hand or another job
+        starts it.
+      </div>
+    }
+    @if (j.stepFailures.length) {
+      <div class="banner error">
+        <strong>{{ j.stepFailures.length === 1 ? 'A step' : j.stepFailures.length + ' steps' }} failed the last time {{ j.stepFailures.length === 1 ? 'it' : 'they' }} ran:</strong>
+        @for (f of j.stepFailures; track f.step) {
+          <div>{{ f.step }} · {{ f.at | cell }} ({{ f.at | ago }})</div>
+        }
+        <span class="small">A job can be set to go on after a failed step, so its own outcome may still say succeeded.</span>
+      </div>
+    }
 
     <section class="runs-box">
       <div class="runs-title">What it runs <span class="runs-kind">{{ j.kinds.join(', ') }}</span></div>
@@ -238,8 +300,11 @@
       <dt>Last outcome</dt>
       <dd>
         <span class="sev" [class]="statusClass(j.status)">{{ statusLabel(j.status) }}</span>
-        @if (!j.enabled) {
-          <span class="sev sev-off">Disabled</span>
+        @if (notRunning(j); as why) {
+          <span class="sev sev-off">{{ why }}</span>
+        }
+        @if (!j.historyKept && j.lastRunAt) {
+          <span class="muted small">from the job's summary: its run history is no longer kept</span>
         }
         @if (j.runningSince) {
           running since {{ j.runningSince | cell }} ({{ fmt(since(j.runningSince)) }})
@@ -255,8 +320,14 @@
       }
       <dt>Last run</dt>
       <dd>{{ j.lastRunAt ? (j.lastRunAt | cell) + ' (' + (j.lastRunAt | ago) + ') · took ' + fmt((j.lastSeconds ?? 0) * 1000) : 'Never run (or its history was cleared)' }}</dd>
+      <dt>Last run started by</dt>
+      <dd>
+        {{ j.startedBy ?? 'Not recorded' }}{{ j.startedByPerson ? ' (by hand)' : '' }}{{ j.stoppedByPerson ? ' · stopped before it finished by ' + j.stoppedByPerson : '' }}
+      </dd>
       <dt>Next run</dt>
-      <dd>{{ j.nextRunAt ? (j.nextRunAt | cell) : !j.enabled ? 'Disabled' : 'Not scheduled' }}</dd>
+      <dd>{{ j.nextRunAt ? (j.nextRunAt | cell) : !j.enabled ? 'None: the job is switched off' : 'Not scheduled' }}</dd>
+      <dt>Schedules</dt>
+      <dd>{{ scheduleText(j) }}</dd>
       <dt>Last 7 days</dt>
       <dd>{{ j.runs7d | number }} run(s), {{ j.failed7d | number }} failed{{ j.lastFailedAt ? ' · last failure ' + (j.lastFailedAt | cell) : ' · no failure in the kept history' }}</dd>
       @if (j.description) {
@@ -303,7 +374,12 @@
           }
         </div>
       } @empty {
-        <p class="muted">No run history is kept for this job.</p>
+        <p class="muted">
+          No run history is kept for this job.
+          @if (j.lastRunAt) {
+            The outcome above comes from the job's own summary, and each step below still shows how its last run ended.
+          }
+        </p>
       }
       @if (dt.runs.length > shownRuns().length) {
         <button type="button" class="btn" (click)="allRuns.set(true)">Show all {{ dt.runs.length }} runs</button>
@@ -329,6 +405,15 @@
           @if (s.outputFile) {
             <dd><span class="muted">Writes its log to:</span> {{ s.outputFile }}</dd>
           }
+          <dd>
+            <span class="muted">Last run of this step:</span>
+            @if (s.lastStatus) {
+              <span class="sev" [class]="statusClass(s.lastStatus)">{{ statusLabel(s.lastStatus) }}</span>
+              {{ s.lastRunAt | cell }} ({{ s.lastRunAt | ago }}){{ s.lastSeconds === null ? '' : ' · took ' + fmt(s.lastSeconds * 1000) }}
+            } @else {
+              <span class="muted">{{ s.lastRunAt ? (s.lastRunAt | cell) + ' · outcome not recorded' : 'never' }}</span>
+            }
+          </dd>
           <dd class="sql">{{ s.command }}</dd>
           <button type="button" class="btn small" (click)="copy(s.command ?? '')">Copy command</button>
         </dl>

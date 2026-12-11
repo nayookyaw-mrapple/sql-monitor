@@ -1,0 +1,24 @@
+/* A switched-off job: still listed, but set back so the running ones stand out. */
+.jobs-grid tr.row-off td.job .proc,
+.jobs-grid tr.row-off td.what {
+  color: var(--muted);
+}
+
+/* The "Switched off" card: amber, so it reads as "these are not running", apart from the plain count cards. */
+.stat-off {
+  background: var(--warn-bg);
+  border-color: color-mix(in srgb, var(--warn-text) 35%, transparent);
+  .stat-label,
+  .stat-value,
+  .stat-foot {
+    color: var(--warn-text);
+  }
+}
+
+/* A person's name on a run: started or stopped by hand. */
+.who {
+  color: var(--warn-text);
+}
+.who-note {
+  margin-top: 6px;
+}
