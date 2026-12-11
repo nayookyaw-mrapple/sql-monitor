@@ -241,7 +241,7 @@
     </div>
 
     @if (!j.enabled) {
-      <div class="banner warn">
+      <div class="banner warn note">
         <strong>This job is switched off.</strong> It is disabled, so it does not run on its schedule and nothing it does is happening:
         no files are picked up or written, and no new errors will appear for it. It was last changed
         <strong>{{ j.modifiedAt | cell }}</strong> ({{ j.modifiedAt | ago }}), which for a disabled job is usually when it was switched off.
@@ -259,16 +259,16 @@
         </div>
       </div>
     } @else if (j.scheduled === false) {
-      <div class="banner warn">
+      <div class="banner warn note">
         <strong>This job has no active schedule.</strong> It is enabled, but it only runs when someone starts it by hand or another job
         starts it.
       </div>
     }
     @if (j.stepFailures.length) {
-      <div class="banner error">
+      <div class="banner error note">
         <strong>{{ j.stepFailures.length === 1 ? 'A step' : j.stepFailures.length + ' steps' }} failed the last time {{ j.stepFailures.length === 1 ? 'it' : 'they' }} ran:</strong>
         @for (f of j.stepFailures; track f.step) {
-          <div>{{ f.step }} · {{ f.at | cell }} ({{ f.at | ago }})</div>
+          <div class="note-line">{{ f.step }} · {{ f.at | cell }} ({{ f.at | ago }})</div>
         }
         <span class="small">A job can be set to go on after a failed step, so its own outcome may still say succeeded.</span>
       </div>

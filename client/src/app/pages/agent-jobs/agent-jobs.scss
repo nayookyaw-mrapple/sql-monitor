@@ -22,3 +22,16 @@
 .who-note {
   margin-top: 6px;
 }
+
+/* Notes at the top of the job panel: several sentences and lines, so they flow as text, not side by side. */
+.banner.note {
+  display: block;
+  line-height: 1.5;
+  .note-line {
+    margin-top: 2px;
+  }
+  .small {
+    display: block;
+    margin-top: 6px;
+  }
+}
