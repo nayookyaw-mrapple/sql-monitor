@@ -54,6 +54,12 @@ namespace API.Constants
         /// <summary>Disk and file space: backup sizes behind the growth trend.</summary>
         public const int StorageTrendMs = 30 * Durations.MinuteMs;
 
+        /// <summary>Supplier FTP: a folder listing is reused this long, so viewers do not keep logging in to a supplier's server.</summary>
+        public const int SupplierFtpMs = 60 * Durations.SecondMs;
+
+        /// <summary>Supplier FTP: the Refresh button may ask again after this long.</summary>
+        public const int SupplierFtpRefreshMs = 30 * Durations.SecondMs;
+
         /// <summary>Where the audit writes its files.</summary>
         public const int AuditFileLookupMs = 5 * Durations.MinuteMs;
     }

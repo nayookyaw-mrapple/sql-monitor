@@ -22,3 +22,6 @@ export const BREAKDOWN_BARS_SHOWN = 9;
 export const BREAKDOWN_CARDS_SHOWN = 8;
 /** SQL Agent jobs: runs shown in the detail panel before "show all". */
 export const JOB_RUNS_SHOWN = 15;
+
+/** Supplier FTP: files listed per folder before "Show all". */
+export const SUPPLIER_FTP_ROWS = 25;

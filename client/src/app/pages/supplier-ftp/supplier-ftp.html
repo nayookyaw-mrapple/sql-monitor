@@ -1,0 +1,167 @@
+<div class="page-head">
+  <div>
+    <h1>Supplier FTP</h1>
+    <p class="muted">
+      The files in each packaging supplier's FTP folders: what they have put out for us that the SQL Agent step "HQ - Packaging FTP GET"
+      has not collected yet, and what we have sent that they have not taken yet. The suppliers and their logins come from the selected
+      database. <strong>View only:</strong> the page logs in, lists the two folders and logs out. Nothing is downloaded, renamed or deleted.
+    </p>
+  </div>
+  <div class="toolbar">
+    <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load(true)" />
+  </div>
+</div>
+
+@if (error(); as e) {
+  <div class="banner error">{{ e }}</div>
+}
+@if (data()?.reason; as r) {
+  <div class="banner warn">{{ r }}</div>
+} @else if (data() && sites().length === 0) {
+  <div class="banner info">The database {{ data()!.database }} has no packaging supplier with an FTP server.</div>
+}
+
+<div class="stats">
+  <div class="stat">
+    <div class="stat-label">Supplier FTP logins</div>
+    <div class="stat-value">{{ data() ? sites().length : '—' }}</div>
+    <div class="stat-foot">{{ unread().length ? unread().length + ' could not be reached' : 'all reached' }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Waiting for us to collect</div>
+    <div class="stat-value">{{ data() ? (toCollect() | number) : '—' }}</div>
+    <div class="stat-foot ellipsis" [title]="oldest()?.name ?? ''">{{ oldest() ? 'oldest ' + (oldest()!.modifiedAt | ago) : 'nothing is waiting' }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Sent, not taken by the supplier</div>
+    <div class="stat-value">{{ data() ? (notTaken() | number) : '—' }}</div>
+    <div class="stat-foot">still in the folders we send to</div>
+  </div>
+</div>
+
+@for (s of sites(); track $index) {
+  <section class="card flush">
+    <div class="card-head pad ftp-head">
+      <div>
+        <h2>
+          {{ s.name }}
+          @if (!s.ok) {
+            <span class="sev sev-error">Could not be reached</span>
+          } @else if (waiting(s) > 0) {
+            <span class="sev sev-warning">{{ waiting(s) | number }} waiting to be collected</span>
+          } @else {
+            <span class="sev sev-ok">Nothing waiting to be collected</span>
+          }
+        </h2>
+        <div class="muted small ftp-where">
+          <span>Server <strong class="mono">{{ s.host }}:{{ s.port }}</strong></span>
+          <span>Login <strong class="mono">{{ s.user || '(none)' }}</strong></span>
+        </div>
+      </div>
+      <div class="muted small nowrap">Read {{ s.checkedAt.slice(11, 19) }}{{ s.ok ? ' in ' + s.ms + ' ms' : '' }}</div>
+    </div>
+
+    @if (!s.ok) {
+      <div class="banner error ftp-note">{{ s.error }}</div>
+    }
+    @if (s.folders.length) {
+      <div class="ftp-boxes">
+        @for (f of s.folders; track f.role) {
+          <div class="ftp-box" [class.ftp-in]="f.role === 'collect'" [class.ftp-out]="f.role === 'send'" [class.has-files]="f.ok && fileCount(f) > 0" [class.unread]="!f.ok">
+            <div class="ftp-box-head">
+              <span class="ftp-box-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M3 13h5l1.5 3h5L16 13h5" />
+                  <path d="M5 5h14l2 8v6H3v-6l2-8z" />
+                  @if (f.role === 'collect') {
+                    <path d="M12 3v7" /><path d="m9 7.5 3 3 3-3" />
+                  } @else {
+                    <path d="M12 10.5V3.5" /><path d="m9 6.5 3-3 3 3" />
+                  }
+                </svg>
+              </span>
+              <div class="ftp-box-title">
+                <strong>{{ f.role === 'collect' ? 'Inbox' : 'Outbox' }}</strong>
+                <span class="muted small">{{ f.role === 'collect' ? 'They send, we collect' : 'We send, they take' }}</span>
+              </div>
+              <div class="ftp-box-count" [title]="f.ok ? '' : 'The folder could not be listed'">
+                {{ f.ok ? (fileCount(f) | number) : '?' }}
+                <span>{{ fileCount(f) === 1 ? 'file' : 'files' }}</span>
+              </div>
+            </div>
+            <div class="ftp-box-meta muted small">
+              <span>Folder <strong class="mono">{{ f.folder || '(none)' }}</strong></span>
+              @if (f.changedAt) {
+                <span [title]="'A file was last put into or taken out of this folder at ' + f.changedAt.slice(0, 19)">
+                  Last changed <strong>{{ f.changedAt.slice(0, 16) }}</strong> ({{ f.changedAt | ago }})
+                </span>
+              }
+            </div>
+
+            @if (!f.ok) {
+              <div class="ftp-empty ftp-empty-bad">
+                <strong>Could not be listed</strong>
+                <span>{{ f.error }}</span>
+              </div>
+            } @else if (f.files.length === 0) {
+              <div class="ftp-empty">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.8 2.8L16 9.5" /></svg>
+                <strong>{{ f.role === 'collect' ? 'Nothing waiting' : 'All taken' }}</strong>
+                <span>{{ f.role === 'collect' ? 'The supplier has no file here for us to collect.' : 'The supplier has taken every file we sent.' }}</span>
+              </div>
+            } @else {
+              <ul class="ftp-files">
+                @for (x of rows(s, f); track x.name) {
+                  <li>
+                    <span class="ftp-file-icon" aria-hidden="true">
+                      @if (x.kind === 'folder') {
+                        <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" /></svg>
+                      } @else {
+                        <svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5" /></svg>
+                      }
+                    </span>
+                    <span class="ftp-file-name mono" [title]="x.name">{{ x.name }}</span>
+                    <span class="ftp-file-info muted small">
+                      @if (x.kind === 'file') {
+                        <span [title]="x.size !== null ? (x.size | number) + ' bytes' : ''">{{ fileSize(x.size) }}</span>
+                      } @else {
+                        <span>{{ x.kind === 'folder' ? 'Folder' : 'Link' }}</span>
+                      }
+                      <span [title]="'Last written ' + (x.modifiedAt ?? 'unknown')">{{ x.modifiedAt ? x.modifiedAt.slice(0, 16) : '—' }}</span>
+                      @if (x.kind === 'file' && x.modifiedAt) {
+                        <span class="ftp-age" title="How long the file has been in the folder">{{ (x.modifiedAt | ago).replace(' ago', '') }}</span>
+                      }
+                    </span>
+                  </li>
+                }
+              </ul>
+              @if (f.files.length > firstRows) {
+                <div class="ftp-more">
+                  <button type="button" class="btn small" (click)="toggle(s, f)">
+                    {{ isOpen(s, f) ? 'Show only the newest ' + firstRows : 'Show all ' + (f.files.length | number) }}
+                  </button>
+                  @if (f.truncated) {
+                    <span class="muted small"> Only the newest {{ f.files.length | number }} are sent to this page.</span>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+      </div>
+    }
+  </section>
+}
+
+@if (!data() && !error()) {
+  <div class="loading">Asking the FTP servers… a server that does not answer is given 10 seconds.</div>
+}
+
+<p class="muted small">
+  <strong>Where this comes from.</strong> The suppliers, their FTP server, login and two folders are read from the selected database
+  (sw_CompanyT, with pk_Supplier_FTP_OverrideT where it has a row), the same settings the SQL Agent step uses. The password is used by
+  the server only and is never sent to this page. A listing is kept for a minute, so opening the page often does not keep logging in to
+  the supplier. <strong>Times</strong> are in this server's time when the FTP server gives them in UTC, otherwise as its own clock gives
+  them. <strong>Last changed</strong> moves whenever a file is added to or removed from the folder, so it shows when a file was last put
+  there or last collected; not every FTP server tells. <strong>Not covered:</strong> what the files contain.
+</p>

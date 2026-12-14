@@ -88,6 +88,7 @@ namespace API
             services.AddSingleton<LoginFailureService>();
             services.AddSingleton<ReplicationService>();
             services.AddSingleton<StorageService>();
+            services.AddSingleton<SupplierFtpService>();
             services.AddSingleton<HistoryStore>();
             services.AddSingleton<Sampler>();
             services.AddSingleton<AuditReader>();

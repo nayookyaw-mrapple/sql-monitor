@@ -78,6 +78,12 @@ namespace API.Constants
         /// <summary>Login failures: error log files read per server.</summary>
         public const int LoginFailureLogFiles = 30;
 
+        /// <summary>Supplier FTP: files listed per supplier.</summary>
+        public const int SupplierFtpFiles = 2000;
+
+        /// <summary>Supplier FTP: longest wait for the FTP server to connect or answer.</summary>
+        public const int SupplierFtpTimeoutMs = 10_000;
+
         /// <summary>Error log read: seconds before it is given up.</summary>
         public const int ErrorLogTimeoutSeconds = 120;
 

@@ -26,4 +26,5 @@ export const PAGE_REFRESH = {
   procedures: { key: 'procedures', ms: MINUTE_MS },
   replication: { key: 'replication', ms: 15 * SECOND_MS },
   sqlActivity: { key: 'sql-activity', ms: 10 * SECOND_MS },
+  supplierFtp: { key: 'supplier-ftp', ms: 5 * MINUTE_MS },
 } as const;

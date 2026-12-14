@@ -1,0 +1,202 @@
+.ftp-head {
+  align-items: flex-start;
+  h2 {
+    margin: 0 0 4px;
+    font-size: 15px;
+  }
+}
+.ftp-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.ftp-note {
+  margin: 12px 16px 16px;
+}
+
+/* The two folders of a supplier, side by side: what comes in and what goes out. */
+.ftp-boxes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+@media (max-width: 1100px) {
+  .ftp-boxes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ftp-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  &.ftp-in {
+    --box: var(--info-text);
+    --box-bg: var(--info-bg);
+  }
+  &.ftp-out {
+    --box: var(--muted);
+    --box-bg: var(--surface);
+  }
+  /* Files waiting in the inbox are the thing to notice. */
+  &.ftp-in.has-files {
+    --box: var(--warn-text);
+    --box-bg: var(--warn-bg);
+    border-color: var(--warn-text);
+  }
+  &.unread {
+    --box: var(--err-text);
+    --box-bg: var(--err-bg);
+  }
+}
+
+.ftp-box-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 6px;
+}
+.ftp-box-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--box-bg);
+  border: 1px solid var(--border);
+  color: var(--box);
+  display: grid;
+  place-items: center;
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+.ftp-box svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ftp-box-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+  strong {
+    font-size: 14px;
+  }
+}
+.ftp-box-count {
+  margin-left: auto;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text);
+  white-space: nowrap;
+  span {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+}
+.ftp-in.has-files .ftp-box-count {
+  color: var(--warn-text);
+}
+.ftp-box-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 0 14px 10px;
+}
+
+.ftp-empty {
+  margin: 0 14px 14px;
+  padding: 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  svg {
+    grid-row: span 2;
+    width: 26px;
+    height: 26px;
+    color: var(--pos);
+  }
+  strong {
+    color: var(--text);
+  }
+  &.ftp-empty-bad {
+    grid-template-columns: 1fr;
+    background: var(--err-bg);
+    border-style: solid;
+    border-color: transparent;
+    color: var(--err-text);
+    strong {
+      color: var(--err-text);
+    }
+  }
+}
+
+.ftp-files {
+  list-style: none;
+  margin: 0 14px 14px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-top: 1px solid var(--border);
+    min-width: 0;
+    &:first-child {
+      border-top: 0;
+    }
+    &:hover {
+      background: var(--row-hover);
+    }
+  }
+}
+.ftp-file-icon {
+  flex: none;
+  color: var(--muted);
+  display: grid;
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+.ftp-file-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ftp-file-info {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  white-space: nowrap;
+}
+.ftp-age {
+  min-width: 62px;
+  text-align: right;
+}
+.ftp-more {
+  padding: 0 14px 14px;
+}

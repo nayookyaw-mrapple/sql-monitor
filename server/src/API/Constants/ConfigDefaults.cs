@@ -45,6 +45,9 @@ namespace API.Constants
         /// <summary>LOG_RETENTION_DAYS can not be less than this.</summary>
         public const int LogRetentionMinDays = 1;
 
+        /// <summary>Supplier FTP: the port the collecting SQL Agent step uses.</summary>
+        public const int FtpPort = 21;
+
         /// <summary>HISTORY_DB_PATH.</summary>
         public const string HistoryDbPath = "data/history.db";
 

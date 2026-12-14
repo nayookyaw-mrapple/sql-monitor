@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ActivityEvent, AgentJobDetail, AgentJobs,AuditEvent, HistoryAppCounts, HistoryPage, HistoryQuery, HistoryStatus, SampledActivity, Deadlock, LockRow, ProcStat, ProcUsageResult,SqlLive, SqlScope, ErrorSourceStatus, ErrorsPage, ErrorsQuery, LatestChangeRow, LoginFailures, RecurringError, MonitorStatus, ReplicationOverview, StorageOverview, RowsPage, RowsQuery, Summary, TableDetail, TableSummary } from '../models';
+import { ActivityEvent, AgentJobDetail, AgentJobs,AuditEvent, HistoryAppCounts, HistoryPage, HistoryQuery, HistoryStatus, SampledActivity, Deadlock, LockRow, ProcStat, ProcUsageResult,SqlLive, SqlScope, ErrorSourceStatus, ErrorsPage, ErrorsQuery, LatestChangeRow, LoginFailures, RecurringError, MonitorStatus, ReplicationOverview, StorageOverview, SupplierFtpOverview, RowsPage, RowsQuery, Summary, TableDetail, TableSummary } from '../models';
 import { ACTIVITY_LIMIT, LATEST_CHANGES_LIMIT } from '../constants';
 
 function params(obj: object): HttpParams {
@@ -67,6 +67,11 @@ export class ApiService {
   /** Failed logins on every configured SQL Server, with a likely cause. */
   loginFailures(days: number, refresh = false): Observable<LoginFailures> {
     return this.http.get<LoginFailures>('/api/login-failures', { params: params({ days, refresh: refresh ? 1 : undefined }) });
+  }
+
+  /** Files waiting in each supplier's FTP pickup folder. View only. */
+  supplierFtp(refresh = false): Observable<SupplierFtpOverview> {
+    return this.http.get<SupplierFtpOverview>('/api/supplier-ftp', { params: params({ refresh: refresh ? 1 : undefined }) });
   }
 
   sqlLive(scope: SqlScope, background = false): Observable<SqlLive> {

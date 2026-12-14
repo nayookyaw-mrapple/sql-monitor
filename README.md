@@ -135,6 +135,7 @@ The `maui` login is `db_owner`, so read-only is enforced by the service:
 - `Db.AssertReadOnly()` rejects any statement containing DML/DDL/EXEC keywords
 - two exceptions, both fixed text in `Db.cs` that no caller can change: `xp_readerrorlog` and `xp_enumerrorlogs`,
   the system procedures that read the SQL Server error log for the Login failures page. They only read.
+- the Supplier FTP page talks to FTP servers, not SQL Server: it only logs in and lists folders (see that page's section)
 - data queries use `READ UNCOMMITTED` so long scans never block application writes (set `READ_UNCOMMITTED=false` to change)
 
 ## Performance notes
@@ -329,6 +330,37 @@ backup history every 30 minutes; Refresh reads everything again.
 
 Each of Databases, Files and Growth events exports to Excel and PDF through the shared dialog.
 Code: `StorageService`, `HealthController` (`api/disk-space`), `client/src/app/pages/disk-space`.
+
+## Supplier FTP page
+
+Shows the files in each packaging supplier's FTP folders, to answer "did the supplier send it, and has it been collected?"
+without logging in to the FTP servers by hand.
+
+**Where the suppliers come from.** Nothing is set in `server/.env`. The page reads the selected database: every company in
+`sw_CompanyT` with `PackageSupplierFlag = 1` and an FTP server, with the rows of `pk_Supplier_FTP_OverrideT` on top when that table
+exists. These are the settings the SQL Agent step "HQ - Packaging FTP GET" uses, so the page looks where the job looks. A supplier
+with two override rows (two servers or folder pairs) is shown twice. The FTP password is read by the server for the login and is
+never sent to the browser. A database without these tables shows a note and no suppliers.
+
+**What is shown.** Per supplier, two boxes side by side, one per folder:
+
+- **Inbox (they send, we collect)**: the folder the supplier puts files in for us. A file here has not been collected yet.
+- **Outbox (we send, they take)**: the folder our job puts files in for the supplier. A file here has not been removed by the supplier.
+
+Each folder lists file name, size, when it was last written and how long it has been there (newest first, 25 shown until
+"Show all"), and **Last changed**: when a file was last added to or removed from the folder, where the FTP server tells. A supplier
+whose server does not answer in 10 seconds is shown as "Could not be reached" with the reason; the others are still listed.
+
+**View only.** The server connects with plain FTP on port 21 (as the job does), lists the two folders and disconnects. It never
+downloads, uploads, renames or deletes, and it opens no other folder.
+
+**How often.** A listing is kept for 60 seconds per supplier (30 seconds when Refresh is pressed), so viewers do not keep logging
+in to a supplier's server. The page refreshes every 5 minutes by default.
+
+**Times** are in the monitor server's time when the FTP server reports UTC (servers that support MLSD); otherwise they are the FTP
+server's own clock, unchanged.
+
+Code: `SupplierFtpService` (uses the FluentFTP package), `SupplierFtpController` (`api/supplier-ftp`), `client/src/app/pages/supplier-ftp`.
 
 ## Procedure usage page
 

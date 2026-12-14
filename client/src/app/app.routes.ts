@@ -28,6 +28,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/disk-space/disk-space').then((m) => m.DiskSpacePage),
   },
   {
+    path: 'supplier-ftp',
+    title: 'Supplier FTP · SQL Monitor',
+    loadComponent: () => import('./pages/supplier-ftp/supplier-ftp').then((m) => m.SupplierFtpPage),
+  },
+  {
     path: 'procedures',
     title: 'Procedure usage · SQL Monitor',
     loadComponent: () => import('./pages/procedures/procedures').then((m) => m.Procedures),

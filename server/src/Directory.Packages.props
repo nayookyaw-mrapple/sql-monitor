@@ -5,6 +5,7 @@
     <NoWarn>$(NoWarn);NU1507;NU1604;NU1701</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="FluentFTP" Version="55.1.0" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.0.2" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="9.0.6" />
     <PackageVersion Include="Serilog" Version="4.3.0" />
