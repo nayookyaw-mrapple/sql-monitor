@@ -127,6 +127,13 @@
     <div class="filter-actions">
       <button type="button" class="btn primary" (click)="apply()">Apply</button>
       <button type="button" class="btn" (click)="clear()" [disabled]="!hasFilters()">Clear</button>
+      <button
+        type="button"
+        class="btn"
+        (click)="openExport()"
+        [disabled]="exportBusy() || !result()?.total"
+        title="Export every error matching the period, source and filters (not just this page) to Excel or PDF, with a preview first"
+      >{{ exportBusy() ? 'Preparing…' : 'Export…' }}</button>
     </div>
   </section>
 
@@ -207,6 +214,15 @@
 } @else {
   <section class="card filters">
     <p class="muted small grow">Identical messages grouped together (first 300 characters), most frequent first. Click one to see every occurrence.</p>
+    <div class="filter-actions">
+      <button
+        type="button"
+        class="btn"
+        (click)="openExport()"
+        [disabled]="recurring().length === 0"
+        title="Export the recurring errors listed below to Excel or PDF, with a preview first"
+      >Export…</button>
+    </div>
   </section>
   <section class="card flush">
     <div class="table-wrap tall" [class.dim]="recurringLoading()">
@@ -295,4 +311,8 @@
       }
     </div>
   </aside>
+}
+
+@if (exporting(); as x) {
+  <app-history-export [data]="x.data" [info]="x.info" (closed)="exporting.set(null)" />
 }

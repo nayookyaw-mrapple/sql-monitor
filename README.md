@@ -175,6 +175,11 @@ Sources live in `server/src/API/Services/ErrorSources.cs`. To add one, append an
 (the page shows the exact script) or set `MSDB_USER` / `MSDB_PASSWORD` in `server/.env` to a login that can.
 Access is re-checked every 5 minutes, so no restart is needed after the grant.
 
+**Export.** "Export…" beside the filters opens the shared preview dialog (Excel or PDF). For Recent errors it
+reads every error matching the period, source, search and severity, not just the page on screen: the newest
+5,000 at most, 500 at a time. For Recurring errors it exports the groups listed. The severity cell keeps its
+colour. Columns: `client/src/app/pages/errors/errors-export.ts`.
+
 **By source.** Under the source cards: errors per source as a donut and a bar chart (the shared
 `client/src/app/shared/breakdown.*`, without its own cards). Sources with no errors are left out. Click a slice
 or bar to show only that source; click it again for all. The sources are counted for the last 24 hours, the last

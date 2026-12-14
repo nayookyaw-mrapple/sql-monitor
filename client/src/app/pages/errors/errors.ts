@@ -2,7 +2,7 @@ import { DecimalPipe, KeyValuePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, filter, map, of, switchMap, tap } from 'rxjs';
+import { catchError, filter, firstValueFrom, map, of, switchMap, tap } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
 import { ErrorRow, ErrorSourceStatus, ErrorsPage, ErrorsQuery, RecurringError, Severity } from '../../models';
@@ -11,11 +11,23 @@ import { AutoRefresh } from '../../shared/auto-refresh';
 import { DateRange, RangeChange, normalizeRange, resolveRange } from '../../shared/date-range';
 import { Breakdown, BreakdownItem } from '../../shared/breakdown';
 import { Pager } from '../../shared/pager';
-import { COPIED_FEEDBACK_MS, DEFAULT_PAGE_SIZE, PAGE_REFRESH, PAGE_SIZES, STORAGE_KEYS } from '../../constants';
+import { ExportData, HistoryExport } from '../sql-activity/history-export';
+import { ExportInfo } from '../sql-activity/history-export-files';
+import { ERRORS_EXCEL, ERRORS_PDF, RECURRING_EXCEL, RECURRING_PDF } from './errors-export';
+import {
+  BRAND_THEME,
+  COPIED_FEEDBACK_MS,
+  DEFAULT_PAGE_SIZE,
+  ERRORS_EXPORT_MAX_ROWS,
+  ERRORS_EXPORT_PAGE_SIZE,
+  PAGE_REFRESH,
+  PAGE_SIZES,
+  STORAGE_KEYS,
+} from '../../constants';
 
 @Component({
   selector: 'app-errors',
-  imports: [RouterLink, DecimalPipe, KeyValuePipe, AgoPipe, CellPipe, CompactPipe, Pager, AutoRefresh, DateRange, Breakdown],
+  imports: [RouterLink, DecimalPipe, KeyValuePipe, AgoPipe, CellPipe, CompactPipe, Pager, AutoRefresh, DateRange, Breakdown, HistoryExport],
   templateUrl: './errors.html',
   styleUrl: './errors.scss',
 })
@@ -49,6 +61,10 @@ export class Errors {
   protected readonly recurringLoading = signal(false);
     protected readonly updatedAt = signal<Date | null>(null);
   protected readonly copied = signal(false);
+  /** Set while the export dialog is open: the rows and filters as they were when it was opened. */
+  protected readonly exporting = signal<{ data: ExportData; info: ExportInfo } | null>(null);
+  /** True while the rows for an export are being read from the API. */
+  protected readonly exportBusy = signal(false);
   private readonly reload = signal(0);
   /** Rows newer than this were not on screen the last time the page was opened. */
   private readonly lastSeen = signal<string>(this.readLastSeen());
@@ -207,6 +223,78 @@ export class Errors {
   refreshAll(): void {
     this.loadSources(true);
     this.reload.update((n) => n + 1);
+  }
+
+  /**
+   * Opens the export dialog for the open tab, as filtered. Recent errors are read from the API again, every page
+   * of them up to a limit, because the page itself holds only the rows on screen.
+   */
+  async openExport(): Promise<void> {
+    if (this.exportBusy()) return;
+    const recurring = this.tab() === 'recurring';
+    const range = resolveRange(this.rangeKey(), this.from(), this.to());
+    let rows: unknown[] = [];
+    let total = 0;
+
+    if (recurring) {
+      rows = this.recurring();
+      total = rows.length;
+    } else {
+      const q = this.query()?.q;
+      if (!q) return;
+      this.exportBusy.set(true);
+      try {
+        const all: ErrorRow[] = [];
+        for (let page = 1; all.length < ERRORS_EXPORT_MAX_ROWS; page++) {
+          const r = await firstValueFrom(this.api.errors({ ...q, page, pageSize: ERRORS_EXPORT_PAGE_SIZE }));
+          all.push(...r.rows);
+          total = r.total;
+          if (page >= r.totalPages || r.rows.length === 0) break;
+        }
+        rows = all.slice(0, ERRORS_EXPORT_MAX_ROWS);
+      } catch (err) {
+        this.error.set(errorMessage(err));
+        return;
+      } finally {
+        this.exportBusy.set(false);
+      }
+    }
+    if (!rows.length) return;
+
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
+    const periods: Record<string, string> = { '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', all: 'All time' };
+    const period = periods[this.rangeKey()] ?? 'Custom';
+    const span = range.from || range.to ? ` (${range.from?.slice(0, 16) ?? 'start'} to ${range.to?.slice(0, 16) ?? 'now'})` : '';
+    const target = this.ctx.target();
+    const details: [string, string][] = [];
+    if (target) details.push(['Database', `${target.database} on ${target.server}`]);
+    details.push(['Period', period + span], ['Source', this.selectedSource()?.label ?? 'All sources']);
+    if (!recurring && this.q()) details.push(['Search', this.q()!]);
+    if (!recurring && this.sev()) details.push(['Severity', this.sev()!]);
+
+    const notes = [recurring ? 'Identical messages grouped together (first 300 characters), most frequent first.' : 'Newest first.'];
+    if (total > rows.length) notes.push(`Only the newest ${rows.length.toLocaleString()} of ${total.toLocaleString()} matching errors are included; narrow the period or the filters for the rest.`);
+    for (const s of this.skippedOther()) notes.push(`${this.sourceLabel(s.source)} could not be read, so its errors are missing.`);
+
+    this.exporting.set({
+      data: {
+        rows,
+        total,
+        excel: (recurring ? RECURRING_EXCEL : ERRORS_EXCEL) as ExportData['excel'],
+        pdf: (recurring ? RECURRING_PDF : ERRORS_PDF) as ExportData['pdf'],
+        pdfNote: 'The PDF is a landscape A4 list in the same colours as this page, with long messages shortened. Use Excel for the full text.',
+      },
+      info: {
+        title: recurring ? 'Recurring errors' : 'Errors & failures',
+        details,
+        note: notes.join(' '),
+        fileBase: `sql-monitor-${recurring ? 'recurring-errors' : 'errors'}-${stamp}`,
+        sheet: recurring ? 'Recurring errors' : 'Errors',
+        theme: BRAND_THEME,
+      },
+    });
   }
 
   drill(r: RecurringError): void {

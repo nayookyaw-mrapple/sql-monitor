@@ -6,6 +6,9 @@ export type Rgb = readonly [number, number, number];
 export const EXPORT_PREVIEW_ROWS = 100;
 /** A PDF much longer than this is slow to build and nobody reads it; Excel takes everything. */
 export const PDF_MAX_ROWS = 5000;
+/** Errors & failures export: the newest rows taken at most, read from the API this many at a time (its largest page). */
+export const ERRORS_EXPORT_MAX_ROWS = 5000;
+export const ERRORS_EXPORT_PAGE_SIZE = 500;
 /** Excel refuses cells longer than this. */
 export const EXCEL_MAX_CELL_LENGTH = 32_767;
 export const XLSX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
