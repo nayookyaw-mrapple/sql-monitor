@@ -11,6 +11,13 @@ export const REFRESH_OPTIONS = [
   { ms: 5 * MINUTE_MS, label: 'Every 5 min' },
 ];
 
+/** Supplier FTP: every refresh logs in to the suppliers' FTP servers, so only slow intervals are offered. 0 is off. */
+export const SUPPLIER_FTP_REFRESH_OPTIONS = [
+  { ms: 0, label: 'Off' },
+  { ms: 5 * MINUTE_MS, label: 'Every 5 min' },
+  { ms: 10 * MINUTE_MS, label: 'Every 10 min' },
+];
+
 /** Interval used by a page that does not set its own. */
 export const DEFAULT_REFRESH_MS = 30 * SECOND_MS;
 
@@ -26,5 +33,6 @@ export const PAGE_REFRESH = {
   procedures: { key: 'procedures', ms: MINUTE_MS },
   replication: { key: 'replication', ms: 15 * SECOND_MS },
   sqlActivity: { key: 'sql-activity', ms: 10 * SECOND_MS },
-  supplierFtp: { key: 'supplier-ftp', ms: 5 * MINUTE_MS },
+  // Off: the page logs in to the suppliers' FTP servers only when it is opened or Refresh is pressed.
+  supplierFtp: { key: 'supplier-ftp', ms: 0 },
 } as const;

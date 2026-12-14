@@ -4,7 +4,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { SupplierFtpFile, SupplierFtpFolder, SupplierFtpOverview, SupplierFtpSite } from '../../models';
 import { AutoRefresh } from '../../shared/auto-refresh';
 import { AgoPipe } from '../../shared/format';
-import { PAGE_REFRESH, SUPPLIER_FTP_ROWS } from '../../constants';
+import { PAGE_REFRESH, SUPPLIER_FTP_REFRESH_OPTIONS, SUPPLIER_FTP_ROWS } from '../../constants';
 
 const KB = 1024;
 
@@ -27,6 +27,7 @@ const filesIn = (folder: SupplierFtpFolder) => folder.files.filter((f) => f.kind
 })
 export class SupplierFtpPage {
   protected readonly autoRefresh = PAGE_REFRESH.supplierFtp;
+  protected readonly refreshOptions = SUPPLIER_FTP_REFRESH_OPTIONS;
   protected readonly fileSize = fileSize;
   protected readonly firstRows = SUPPLIER_FTP_ROWS;
   private readonly api = inject(ApiService);

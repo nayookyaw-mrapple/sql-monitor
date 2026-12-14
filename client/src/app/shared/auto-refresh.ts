@@ -16,6 +16,8 @@ export class AutoRefresh implements OnInit {
   /** Remember the chosen interval under this key (one per page). */
   readonly storageKey = input.required<string>();
   readonly defaultMs = input(DEFAULT_REFRESH_MS);
+  /** The intervals offered; a page that must not refresh often gives its own. */
+  readonly options = input(REFRESH_OPTIONS);
   /** When the page last finished loading (success or failure). */
   readonly lastUpdated = input<Date | null>(null);
   readonly loading = input(false);
@@ -23,7 +25,6 @@ export class AutoRefresh implements OnInit {
   readonly paused = input(false);
   readonly refresh = output<void>();
 
-  protected readonly options = REFRESH_OPTIONS;
   protected readonly intervalMs = signal(DEFAULT_REFRESH_MS);
   private readonly now = signal(Date.now());
   private readonly lastFired = signal(0);
@@ -45,7 +46,7 @@ export class AutoRefresh implements OnInit {
   });
 
   protected readonly title = computed(() =>
-    this.intervalMs() === 0 ? 'Auto-refresh is off' : `Refreshes automatically every ${this.intervalMs() / SECOND_MS} seconds`,
+    this.intervalMs() === 0 ? 'Auto-refresh is off' : `Refreshes automatically: ${(this.options().find((o) => o.ms === this.intervalMs())?.label ?? `every ${this.intervalMs() / SECOND_MS} seconds`).toLowerCase()}`,
   );
 
   constructor() {
@@ -57,7 +58,7 @@ export class AutoRefresh implements OnInit {
     let ms = this.defaultMs();
     try {
       const saved = localStorage.getItem(this.key());
-      if (saved !== null && REFRESH_OPTIONS.some((o) => o.ms === Number(saved))) ms = Number(saved);
+      if (saved !== null && this.options().some((o) => o.ms === Number(saved))) ms = Number(saved);
     } catch {
       /* storage unavailable */
     }

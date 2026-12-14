@@ -8,7 +8,7 @@
     </p>
   </div>
   <div class="toolbar">
-    <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load(true)" />
+    <app-auto-refresh [storageKey]="autoRefresh.key" [defaultMs]="autoRefresh.ms" [options]="refreshOptions" [lastUpdated]="updatedAt()" [loading]="loading()" (refresh)="load(true)" />
   </div>
 </div>
 
@@ -25,7 +25,7 @@
   <div class="stat">
     <div class="stat-label">Supplier FTP logins</div>
     <div class="stat-value">{{ data() ? sites().length : '—' }}</div>
-    <div class="stat-foot">{{ unread().length ? unread().length + ' could not be reached' : 'all reached' }}</div>
+    <div class="stat-foot">{{ !data() ? 'not read yet' : unread().length ? unread().length + ' could not be reached' : 'all reached' }}</div>
   </div>
   <div class="stat">
     <div class="stat-label">Waiting for us to collect</div>

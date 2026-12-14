@@ -4,7 +4,7 @@
     {{ status() }}
   </span>
   <select [value]="intervalMs()" (change)="choose(+$any($event.target).value)" aria-label="Auto-refresh interval">
-    @for (o of options; track o.ms) {
+    @for (o of options(); track o.ms) {
       <option [value]="o.ms" [selected]="o.ms === intervalMs()">{{ o.ms === 0 ? 'Auto-refresh off' : o.label }}</option>
     }
   </select>

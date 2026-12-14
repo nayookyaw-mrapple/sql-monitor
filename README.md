@@ -355,7 +355,7 @@ whose server does not answer in 10 seconds is shown as "Could not be reached" wi
 downloads, uploads, renames or deletes, and it opens no other folder.
 
 **How often.** A listing is kept for 60 seconds per supplier (30 seconds when Refresh is pressed), so viewers do not keep logging
-in to a supplier's server. The page refreshes every 5 minutes by default.
+in to a supplier's server. Auto-refresh is off by default, so the page logs in only when it is opened or Refresh is pressed; it can be set to every 5 or 10 minutes.
 
 **Times** are in the monitor server's time when the FTP server reports UTC (servers that support MLSD); otherwise they are the FTP
 server's own clock, unchanged.
